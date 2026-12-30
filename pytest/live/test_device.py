@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -28,8 +29,14 @@ def test_the_device_is_ready(emufleet_device: Device) -> None:
 
 
 def test_an_app_opens(emufleet_device: Device) -> None:
-    emufleet_device.launch("com.android.settings")
-    assert "com.android.settings" in emufleet_device.shell("dumpsys activity activities | grep ResumedActivity")
+    # A new device opens its own setup screen first, which can take the place of the app.
+    for _ in range(20):
+        emufleet_device.launch("com.android.settings")
+        time.sleep(1)
+        if "com.android.settings" in emufleet_device.shell("dumpsys activity activities | grep ResumedActivity"):
+            break
+    else:
+        pytest.fail("Settings did not open")
     emufleet_device.press("HOME")
 
 

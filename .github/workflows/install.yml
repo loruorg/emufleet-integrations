@@ -25,15 +25,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm pack -w appium-emufleet-plugin && tar -xzf appium-emufleet-plugin-*.tgz -C "$RUNNER_TEMP"
+      - run: npm pack -w appium-emufleet-plugin --pack-destination "$RUNNER_TEMP"
       - run: npm install --prefix "$RUNNER_TEMP/server" appium@${{ matrix.appium }}
-      - run: '"$RUNNER_TEMP/server/node_modules/.bin/appium" plugin install --source=local "$RUNNER_TEMP/package"'
-      - name: Start the server with the plugin
+      # Outside the repository, whose node_modules has an appium that a user does not have.
+      - name: Install the packed plugin and load it
+        working-directory: ${{ runner.temp }}
         run: |
-          "$RUNNER_TEMP/server/node_modules/.bin/appium" server --use-plugins=emufleet > server.log 2>&1 &
+          appium="$PWD/server/node_modules/.bin/appium"
+          "$appium" plugin install --source=git --package=appium-emufleet-plugin "$(echo "$PWD"/appium-emufleet-plugin-*.tgz)"
+          "$appium" server --use-plugins=emufleet > server.log 2>&1 &
           for _ in $(seq 30); do curl -fs http://127.0.0.1:4723/status && break; sleep 1; done
           cat server.log
-          grep -q 'EmuFleetPlugin\|Plugins which can be used\|emufleet@' server.log
+          grep -q 'emufleet@.*(ACTIVE)' server.log
   mcp:
     runs-on: ubuntu-latest
     steps:

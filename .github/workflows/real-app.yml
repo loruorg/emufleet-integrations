@@ -66,12 +66,12 @@ jobs:
         run: |
           unset ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME
           version=${TARGET#appium-}
-          npm pack -w appium-emufleet-plugin && tar -xzf appium-emufleet-plugin-*.tgz -C "$RUNNER_TEMP"
+          npm pack -w appium-emufleet-plugin --pack-destination "$RUNNER_TEMP"
           npm install --prefix "$RUNNER_TEMP/server" "appium@$version"
           appium="$RUNNER_TEMP/server/node_modules/.bin/appium"
           export APPIUM_HOME="$RUNNER_TEMP/appium-home"
           "$appium" driver install "uiautomator2$([ "$version" = 3 ] && echo '@8' || true)"
-          "$appium" plugin install --source=local "$RUNNER_TEMP/package"
+          "$appium" plugin install --source=git --package=appium-emufleet-plugin "$(echo "$RUNNER_TEMP"/appium-emufleet-plugin-*.tgz)"
           "$appium" server --use-plugins=emufleet > appium.log 2>&1 &
           for _ in $(seq 30); do curl -fs http://127.0.0.1:4723/status && break; sleep 1; done
           node appium/test/live/session.mjs "$DEVICE"
