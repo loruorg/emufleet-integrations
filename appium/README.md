@@ -46,6 +46,6 @@ device when it stops.
 
 ## Versions
 
-Appium 3 or 4 and EmuFleet 0.2 or later. The plugin runs on the computer that runs EmuFleet.
+Appium 4, or Appium 3 with the driver `uiautomator2@8`. EmuFleet 0.2 or later. The plugin runs on the computer that runs EmuFleet.
 
 MIT license. EmuFleet is not affiliated with Google or the Appium project.

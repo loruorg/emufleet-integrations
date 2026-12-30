@@ -2,7 +2,7 @@
 
 Create, start and use Android emulators without leaving the editor, and without Android Studio.
 
-![A live Android device beside the code in VS Code](https://raw.githubusercontent.com/loruorg/emufleet-integrations/main/vscode/store/screen.png)
+![The EmuFleet device list, the live screen of a Pixel 8 and its log in VS Code](https://raw.githubusercontent.com/loruorg/emufleet-integrations/main/vscode/store/screen.png)
 
 The emulators run in [EmuFleet](https://emufleet.com), a free, open-source app for macOS, Windows and Linux. It downloads
 Google's emulator and system images for you.

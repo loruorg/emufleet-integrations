@@ -12,8 +12,8 @@ Each folder is one package for another program's marketplace. All of them use th
 - The user-facing word for a snapshot is "checkpoint", as in the app.
 - No telemetry, and no network destination except the app.
 
-Before a push: the commands under "Develop" in the README. For a change in `vscode/`, also
-`npm run package -w emufleet && npm run test:editor -w emufleet` on Linux with the real app.
+Before a push: the commands under "Develop" in the README. The Real app workflow then runs each package against the
+released EmuFleet app and a real device, and keeps pictures of the VS Code window as an artifact.
 
 Release: raise the version in the package (and in `mcp/server.json`), add the change to `vscode/CHANGELOG.md`, push, and run
 the Publish workflow.

@@ -13,7 +13,8 @@ runs Android emulators on macOS, Windows and Linux without Android Studio.
 Each of them talks to the [local API](https://github.com/loruorg/emufleet/blob/main/docs/api.md) of the app on
 `127.0.0.1`. Turn it on in EmuFleet under Connect. Nothing is sent to another computer.
 
-Setup guides: [emufleet.com/integrations](https://emufleet.com/integrations).
+Setup guides: [emufleet.com/integrations](https://emufleet.com/integrations). The files to install are in the
+[releases](https://github.com/loruorg/emufleet-integrations/releases).
 
 ## Develop
 
@@ -25,8 +26,8 @@ npm run lint && npm run check-types && npm test && npm run build
 cd pytest && uv run ruff check . && uv run mypy && uv run pytest
 ```
 
-The tests use a stand-in for the app (`client/test/fake.ts`, `pytest/tests/conftest.py`). `npm run test:editor -w emufleet`
-needs the real app with a device.
+These tests use a stand-in for the app. The [Real app workflow](.github/workflows/real-app.yml) runs each package against
+EmuFleet and a real device.
 
 ## Star History
 
