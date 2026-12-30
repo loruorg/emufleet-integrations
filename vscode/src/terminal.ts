@@ -9,11 +9,11 @@ function apply(variables: vscode.GlobalEnvironmentVariableCollection): void {
   if (!vscode.workspace.getConfiguration().get<boolean>(SETTING)) return;
   variables.description = "Lets adb find the devices of EmuFleet";
   variables.replace("ANDROID_ADB_SERVER_PORT", String(ADB_SERVER_PORT));
-  if (process.env["ANDROID_HOME"] || process.env["ANDROID_SDK_ROOT"]) return;
   try {
     const { sdk } = readSettings();
-    variables.replace("ANDROID_HOME", sdk);
+    // At the end, so that an adb of the user comes first.
     variables.append("PATH", delimiter + join(sdk, "platform-tools"));
+    if (!process.env["ANDROID_HOME"] && !process.env["ANDROID_SDK_ROOT"]) variables.replace("ANDROID_HOME", sdk);
   } catch (error) {
     // Without EmuFleet there is no SDK to point at. The port alone does no harm.
     if (!(error instanceof EmuFleetError)) throw error;

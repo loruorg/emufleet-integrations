@@ -9,6 +9,7 @@ const { SHOTS, EMUFLEET_TEST_DEVICE: name } = process.env;
 const run = (command, ...args) => vscode.commands.executeCommand(command, ...args);
 
 async function until(what, check, seconds = 200) {
+  console.log(`Waiting for ${what}`);
   const end = Date.now() + seconds * 1000;
   for (;;) {
     const value = await check();
