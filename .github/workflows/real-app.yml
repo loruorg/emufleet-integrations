@@ -22,8 +22,8 @@ jobs:
       matrix:
         target: [pytest, appium-3, appium-4, vscode, mcp]
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -96,7 +96,7 @@ jobs:
       - if: failure()
         run: tail -n 60 emufleet.log appium.log 2>/dev/null || true
       - if: always() && (matrix.target == 'vscode' || matrix.target == 'pytest')
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}
           path: out
