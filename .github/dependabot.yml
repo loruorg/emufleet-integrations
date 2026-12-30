@@ -4,8 +4,11 @@ updates:
     directory: /
     schedule: { interval: monthly }
     groups: { npm: { patterns: ["*"] } }
-    # The oldest VS Code that the extension supports decides this version.
-    ignore: [{ dependency-name: "@types/vscode" }]
+    # The oldest VS Code and the oldest Node that the packages support decide these versions.
+    ignore:
+      - dependency-name: "@types/vscode"
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: uv
     directory: /pytest
     schedule: { interval: monthly }
