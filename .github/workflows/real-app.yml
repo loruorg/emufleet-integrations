@@ -25,7 +25,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: loruorg/setup-emufleet@main
+      - uses: loruorg/setup-emufleet@v1
         id: android
         with:
           accept-android-licenses: true

@@ -2,7 +2,8 @@
  "serverInfo": {
   "name": "emufleet",
   "title": "EmuFleet",
-  "version": "0.2.0"
+  "version": "0.3.0",
+  "websiteUrl": "https://emufleet.com"
  },
  "instructions": "EmuFleet runs Android emulators on this computer. Call list_devices first. device_id takes a device id or a display name. A started device boots for up to a few minutes: call wait_for_boot before screenshot, tap, shell or logcat_tail. tap and swipe take points as fractions of the screen, from 0 to 1.",
  "tools": [
@@ -52,12 +53,12 @@
   {
    "annotations": {
     "destructiveHint": false,
-    "idempotentHint": false,
+    "idempotentHint": true,
     "openWorldHint": false,
     "readOnlyHint": false,
     "title": "Start device"
    },
-   "description": "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+   "description": "Start a device. One that runs or boots already stays as it is. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -368,7 +369,7 @@
       "type": "boolean"
      },
      "path": {
-      "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer.",
+      "description": "Absolute path of the .apk, .apks, .xapk or .apkm file on this computer.",
       "type": "string"
      },
      "reinstall": {
