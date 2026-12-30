@@ -1,0 +1,100 @@
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Device } from "../src/device.ts";
+
+const TOKEN = "test-token";
+
+export interface Call {
+  tool: string;
+  args: Record<string, unknown>;
+}
+
+export interface FakeEmuFleet extends AsyncDisposable {
+  dataDir: string;
+  calls: Call[];
+  devices: Device[];
+}
+
+export function fakeDevice(over: Partial<Device> = {}): Device {
+  return {
+    id: "d1",
+    display_name: "Pixel 8",
+    api_level: 36,
+    abi: "x86_64",
+    tag: "google_apis",
+    status: "stopped",
+    port: 0,
+    error_message: null,
+    ...over,
+  };
+}
+
+async function text(request: IncomingMessage): Promise<string> {
+  let body = "";
+  for await (const chunk of request) body += String(chunk);
+  return body;
+}
+
+/**
+ * An HTTP server that answers as the app does for the calls that the packages make. A started device
+ * is `booting` for one answer and then `running`.
+ */
+export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string } = {}): Promise<FakeEmuFleet> {
+  const devices = options.devices ?? [fakeDevice()];
+  const calls: Call[] = [];
+
+  const run = ({ tool, args }: Call): unknown => {
+    if (tool === "list_devices") return devices;
+    const device = devices.find((d) => d.id === args["device_id"] || d.display_name === args["device_id"]);
+    if (!device) return null;
+    if (tool === "start_device") Object.assign(device, { status: "booting", port: 5554 });
+    else if (tool === "stop_device") Object.assign(device, { status: "stopped", port: 0 });
+    else if (tool === "get_device" && device.status === "booting") {
+      const now = { ...device };
+      device.status = "running";
+      return now;
+    }
+    return { ...device };
+  };
+
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", "http://127.0.0.1");
+    const reply = (status: number, body: unknown): void => {
+      response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
+    };
+    if (url.pathname === "/v1/proof") {
+      const hash = createHash("sha256").update(`emufleet-proof\0${url.searchParams.get("nonce")}\0${TOKEN}`);
+      return reply(200, { proof: options.proof ?? hash.digest("hex") });
+    }
+    if (request.headers.authorization !== `Bearer ${TOKEN}`) {
+      return reply(401, { error: { kind: "unauthorized", message: "The token is wrong." } });
+    }
+    const body = JSON.parse(await text(request)) as Record<string, unknown>;
+    if (url.pathname === "/mcp") return reply(200, { jsonrpc: "2.0", id: body["id"], result: { method: body["method"] } });
+    const call = { tool: url.pathname.replace("/v1/tools/", ""), args: body };
+    calls.push(call);
+    const answer = run(call);
+    if (answer === null) return reply(404, { error: { kind: "not_found", message: "No device has that id or name." } });
+    return reply(200, answer);
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+
+  const dataDir = mkdtempSync(join(tmpdir(), "emufleet-fake-"));
+  const { port } = server.address() as AddressInfo;
+  writeFileSync(join(dataDir, "api-token"), `${TOKEN}\n`);
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ sdk_path: null, api: { enabled: true, port } }));
+  return {
+    dataDir,
+    calls,
+    devices,
+    async [Symbol.asyncDispose]() {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+      rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}

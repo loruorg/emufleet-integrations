@@ -1,0 +1,19 @@
+{
+  "name": "emufleet-integrations",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "workspaces": ["client", "mcp", "appium", "vscode"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "lint": "oxlint --deny-warnings client mcp appium vscode",
+    "check-types": "npm run check-types --workspaces --if-present",
+    "test": "node --test '*/test/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "0.28.2",
+    "oxlint": "1.100.0",
+    "typescript": "7.1.2"
+  }
+}

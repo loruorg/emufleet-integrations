@@ -1,0 +1,38 @@
+{
+  "name": "emufleet-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for Android emulators. It connects an AI client to the EmuFleet app: start a device, install an app, tap, type, take screenshots and read logs.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "android",
+    "android-emulator",
+    "emulator",
+    "avd",
+    "adb",
+    "mobile-testing",
+    "ai-agents"
+  ],
+  "homepage": "https://emufleet.com/integrations/mcp",
+  "bugs": "https://github.com/loruorg/emufleet-integrations/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loruorg/emufleet-integrations.git",
+    "directory": "mcp"
+  },
+  "license": "MIT",
+  "author": "EmuFleet (https://emufleet.com)",
+  "mcpName": "io.github.loruorg/emufleet",
+  "type": "module",
+  "bin": { "emufleet-mcp": "dist/cli.js" },
+  "files": ["dist"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/cli.js",
+    "check-types": "tsc -p .",
+    "prepack": "npm run build",
+    "tools": "node scripts/tools.ts"
+  },
+  "devDependencies": { "@emufleet/client": "*" }
+}
