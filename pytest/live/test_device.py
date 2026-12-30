@@ -10,11 +10,13 @@ import pytest
 
 from pytest_emufleet import Device, EmuFleet
 
+NOTE = "/data/local/tmp/note.txt"
+
 
 @pytest.fixture(scope="module", autouse=True)
 def checkpoint(emufleet_session_device: Device) -> Iterator[None]:
-    """A state that the tests go back to: no file in Download."""
-    emufleet_session_device.shell("rm -f /sdcard/Download/note.txt")
+    """A state that the tests go back to, without the file that a test leaves."""
+    emufleet_session_device.shell(f"rm -f {NOTE}")
     emufleet_session_device.call("save_snapshot", name="pytest-clean")
     yield
     emufleet_session_device.call("delete_snapshot", name="pytest-clean")
@@ -33,12 +35,12 @@ def test_an_app_opens(emufleet_device: Device) -> None:
 
 @pytest.mark.emufleet_checkpoint("pytest-clean")
 def test_leaves_a_file(emufleet_device: Device) -> None:
-    emufleet_device.shell("echo hello > /sdcard/Download/note.txt")
+    emufleet_device.shell(f"echo hello > {NOTE}")
 
 
 @pytest.mark.emufleet_checkpoint("pytest-clean")
 def test_the_file_is_gone(emufleet_device: Device) -> None:
-    assert "note.txt" not in emufleet_device.shell("ls /sdcard/Download")
+    assert "note.txt" not in emufleet_device.shell("ls /data/local/tmp")
 
 
 def test_screen_and_log(emufleet_device: Device) -> None:

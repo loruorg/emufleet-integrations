@@ -22,6 +22,8 @@ ADB_SERVER_PORT = 5137
 _DEFAULT_PORT = 47321
 _CALL_TIMEOUT = 300
 _BOOT_POLL = 1.0
+_RECONNECT_POLL = 0.5
+_RECONNECT_TIMEOUT = 60
 _APP_OFF = "EmuFleet is not running, or its local API is off. Open EmuFleet and turn on the local API in Connect."
 _NOT_SET_UP = (
     "EmuFleet has no API token on this computer. Install EmuFleet from https://emufleet.com/download, "
@@ -172,7 +174,22 @@ class Device:
         self.call("stop_device")
 
     def load_checkpoint(self, name: str) -> None:
+        """Put the device back to a checkpoint, and wait until it answers again."""
         self.call("load_snapshot", name=name)
+        # adb loses the device for a moment, because the loaded state knows nothing of the connection.
+        deadline = time.monotonic() + _RECONNECT_TIMEOUT
+        while not self._answers():
+            if time.monotonic() > deadline:
+                raise EmuFleetError("timeout", f"{self.name} did not answer after the checkpoint {name} was loaded.")
+            time.sleep(_RECONNECT_POLL)
+
+    def _answers(self) -> bool:
+        try:
+            return bool(self.call("shell", command="true", timeout_seconds=5)["exit_code"] == 0)
+        except EmuFleetError as error:
+            if error.kind == "off":
+                raise
+            return False
 
     def install(self, path: str | os.PathLike[str], *, grant_permissions: bool = True) -> None:
         """Install an APK, APKS, XAPK or AAB file. A version that is on the device is replaced."""

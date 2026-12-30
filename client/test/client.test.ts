@@ -31,6 +31,12 @@ test("boot does not start a device that runs", async () => {
   assert.deepEqual(app.calls.map((c) => c.tool), ["get_device"]);
 });
 
+test("a checkpoint is loaded when the device answers again", async () => {
+  await using app = await fakeEmuFleet({ devices: [fakeDevice({ status: "running", port: 5554 })] });
+  await (await EmuFleet.connect(app)).loadCheckpoint("d1", "clean");
+  assert.deepEqual(app.calls.map((c) => c.tool), ["load_snapshot", "shell", "shell"]);
+});
+
 test("an error of the API keeps its kind and message", async () => {
   await using app = await fakeEmuFleet();
   const fleet = await EmuFleet.connect(app);

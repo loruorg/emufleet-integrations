@@ -35,6 +35,7 @@ def test_each_test_starts_from_its_checkpoint(app: FakeApp, pytester: pytest.Pyt
     result = pytester.runpytest_inprocess("--strict-markers", "--emufleet-device=d1", "--emufleet-checkpoint=clean")
     result.assert_outcomes(passed=2)
     assert [a["name"] for tool, a in app.calls if tool == "load_snapshot"] == ["clean", "signed-in"]
+    assert app.tools().count("shell") == 4, "each load waits until the device answers again"
 
 
 def test_a_failure_keeps_the_log_and_a_screenshot(app: FakeApp, pytester: pytest.Pytester) -> None:

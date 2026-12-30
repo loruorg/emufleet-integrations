@@ -38,6 +38,10 @@ emufleet = "pytest_emufleet.plugin"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pytest_emufleet"]
 
+[tool.pytest.ini_options]
+# `live` needs the EmuFleet app and a device.
+testpaths = ["tests"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py310"
@@ -49,7 +53,7 @@ ignore = ["ANN401"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "live"]
 
 [dependency-groups]
 dev = ["mypy==2.5.0", "ruff", "pytest>=8"]

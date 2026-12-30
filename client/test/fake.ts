@@ -41,16 +41,24 @@ async function text(request: IncomingMessage): Promise<string> {
 
 /**
  * An HTTP server that answers as the app does for the calls that the packages make. A started device
- * is `booting` for one answer and then `running`.
+ * is `booting` for one answer and then `running`. After a checkpoint, adb has no connection for one answer.
  */
 export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string } = {}): Promise<FakeEmuFleet> {
   const devices = options.devices ?? [fakeDevice()];
   const calls: Call[] = [];
 
+  let offline = false;
+
   const run = ({ tool, args }: Call): unknown => {
     if (tool === "list_devices") return devices;
     const device = devices.find((d) => d.id === args["device_id"] || d.display_name === args["device_id"]);
     if (!device) return null;
+    if (tool === "load_snapshot") offline = true;
+    if (tool === "shell") {
+      const answer = offline ? { exit_code: 1, stdout: "", stderr: "adb: device offline" } : { exit_code: 0, stdout: "", stderr: "" };
+      offline = false;
+      return answer;
+    }
     if (tool === "start_device") Object.assign(device, { status: "booting", port: 5554 });
     else if (tool === "stop_device") Object.assign(device, { status: "stopped", port: 0 });
     else if (tool === "get_device" && device.status === "booting") {

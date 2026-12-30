@@ -17,9 +17,11 @@ TOKEN = "test-token"
 
 
 class FakeApp:
-    """Answers as the EmuFleet app does. A started device boots for one answer."""
+    """Answers as the EmuFleet app does. A started device boots for one answer. After a checkpoint, adb has no
+    connection for one answer."""
 
     def __init__(self) -> None:
+        self.offline = False
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.device: dict[str, Any] = {"id": "d1", "display_name": "Pixel 8", "port": 0, "error_message": None}
         self.device["status"] = "stopped"
@@ -42,6 +44,11 @@ class FakeApp:
             return {"text": "E/App: it broke", "lines": 1, "truncated": False}
         elif tool == "screenshot":
             return {"image_base64": base64.b64encode(b"\x89PNG").decode()}
+        elif tool == "load_snapshot":
+            self.offline = True
+        elif tool == "shell" and self.offline:
+            self.offline = False
+            return {"exit_code": 1, "stdout": "", "stderr": "adb: device offline"}
         elif tool == "shell":
             failed = arguments["command"] == "false"
             return {"exit_code": int(failed), "stdout": "ok\n", "stderr": "no" if failed else ""}
@@ -86,6 +93,7 @@ def app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeApp]:
     (folder / "config.json").write_text(json.dumps({"sdk_path": None, "api": {"port": server.server_port}}))
     monkeypatch.setenv("EMUFLEET_DATA_DIR", str(folder))
     monkeypatch.setattr("pytest_emufleet.client._BOOT_POLL", 0)
+    monkeypatch.setattr("pytest_emufleet.client._RECONNECT_POLL", 0)
     yield fake
     server.shutdown()
     server.server_close()

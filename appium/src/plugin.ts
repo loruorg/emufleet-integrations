@@ -23,7 +23,7 @@ export class EmuFleetPlugin extends BasePlugin {
     try {
       this.log.info(`Starting ${before.display_name} in EmuFleet`);
       const device = await fleet.boot(before.id, { headless: request.headless, timeoutSeconds: request.bootTimeout });
-      if (request.checkpoint) await fleet.tool("load_snapshot", { device_id: device.id, name: request.checkpoint });
+      if (request.checkpoint) await fleet.loadCheckpoint(device.id, request.checkpoint);
       useDevice(caps, device);
       const result = await next();
       if (typeof result === "object" && result !== null && "error" in result && result.error) await this.#stop();

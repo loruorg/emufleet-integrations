@@ -9,6 +9,8 @@ const PROBE_TIMEOUT = 5_000;
 /** The longest call of the API is an app install, which has no limit of its own. */
 const CALL_TIMEOUT = 280_000;
 const BOOT_POLL = 1_000;
+const RECONNECT_POLL = 500;
+const RECONNECT_TIMEOUT = 60_000;
 
 export interface Connection {
   /** EmuFleet's data folder. The default is the one of this user. */
@@ -107,6 +109,29 @@ export class EmuFleet {
       device = await this.device(device.id);
     }
     return device;
+  }
+
+  /** Puts a running device back to a checkpoint, and waits until it answers again. */
+  async loadCheckpoint(key: string, name: string): Promise<void> {
+    await this.tool("load_snapshot", { device_id: key, name });
+    // adb loses the device for a moment, because the loaded state knows nothing of the connection.
+    const deadline = Date.now() + RECONNECT_TIMEOUT;
+    while (!(await this.#answers(key))) {
+      if (Date.now() > deadline) {
+        throw new EmuFleetError("timeout", `The device did not answer after the checkpoint ${name} was loaded.`);
+      }
+      await sleep(RECONNECT_POLL);
+    }
+  }
+
+  async #answers(key: string): Promise<boolean> {
+    try {
+      const { exit_code } = await this.tool<{ exit_code: number }>("shell", { device_id: key, command: "true", timeout_seconds: 5 });
+      return exit_code === 0;
+    } catch (error) {
+      if (error instanceof EmuFleetError && error.kind !== "off") return false;
+      throw error;
+    }
   }
 
   stop(key: string): Promise<Device> {
