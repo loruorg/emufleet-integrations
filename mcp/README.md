@@ -10,7 +10,7 @@ Android Studio.
 
 1. Install [EmuFleet](https://emufleet.com/download) and open it. The first start downloads the emulator from Google and
    makes a device.
-2. Turn on the local API in Connect.
+2. Turn on the local API in Connect, or run `emufleet api on` in a terminal.
 3. Add the server to your client:
 
 ```json

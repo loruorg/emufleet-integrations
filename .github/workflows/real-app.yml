@@ -9,9 +9,6 @@ permissions:
 concurrency:
   group: real-app-${{ github.ref }}
   cancel-in-progress: true
-env:
-  DEVICE: Pixel 8
-  IMAGE: system-images;android-35;google_apis;x86_64
 jobs:
   test:
     name: ${{ matrix.target }}
@@ -28,32 +25,16 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Allow KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Install EmuFleet
-        run: |
-          gh release download --repo loruorg/emufleet --pattern '*_amd64.deb'
-          sudo apt-get update -q && sudo apt-get install -yq ./*_amd64.deb xvfb imagemagick
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Put the emulator and an image in its SDK folder
-        run: |
-          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          sdk="$HOME/.local/share/emufleet/sdk"
-          mkdir -p "$sdk"
-          yes | "$tools/sdkmanager" --sdk_root="$sdk" --licenses > /dev/null || true
-          "$tools/sdkmanager" --sdk_root="$sdk" emulator platform-tools "$IMAGE" > /dev/null
-      - name: Start EmuFleet and make a device
-        run: |
-          data="$HOME/.local/share/emufleet"
-          echo '{"sdk_path":null,"default_api_level":null,"api":{"enabled":true,"port":47321}}' > "$data/config.json"
-          Xvfb :77 -screen 0 1440x900x24 -nolisten tcp &
-          DISPLAY=:77 LIBGL_ALWAYS_SOFTWARE=1 dbus-run-session -- emufleet > emufleet.log 2>&1 &
-          for _ in $(seq 60); do curl -fs http://127.0.0.1:47321/v1/health && break; sleep 1; done
-          curl -fs -H "Authorization: Bearer $(cat "$data/api-token")" http://127.0.0.1:47321/v1/tools/create_device \
-            -d "{\"profile_id\":\"google-pixel-8-2023\",\"image\":\"$IMAGE\",\"name\":\"$DEVICE\"}"
+      - uses: loruorg/setup-emufleet@main
+        id: android
+        with:
+          accept-android-licenses: true
+      - run: echo "DEVICE=${{ steps.android.outputs.device }}" >> "$GITHUB_ENV"
+      # The packages must start the device themselves.
+      - if: matrix.target != 'pytest'
+        run: emufleet call stop_device "$(jq -nc --arg id "$DEVICE" '{device_id:$id}')"
+      - if: matrix.target == 'vscode'
+        run: sudo apt-get install -yqq imagemagick > /dev/null
 
       - if: matrix.target == 'pytest'
         uses: astral-sh/setup-uv@v7
@@ -64,7 +45,8 @@ jobs:
       - if: startsWith(matrix.target, 'appium')
         name: Appium session with the SDK of EmuFleet only
         run: |
-          unset ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME
+          # The plugin must find the device without the variables of the action.
+          unset ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME ANDROID_ADB_SERVER_PORT ANDROID_SERIAL
           version=${TARGET#appium-}
           npm pack -w appium-emufleet-plugin --pack-destination "$RUNNER_TEMP"
           npm install --prefix "$RUNNER_TEMP/server" "appium@$version"
@@ -82,6 +64,7 @@ jobs:
         run: |
           mkdir -p out
           npm run package -w emufleet
+          unset ANDROID_ADB_SERVER_PORT ANDROID_SERIAL
           SHOTS="$GITHUB_WORKSPACE/out" EMUFLEET_TEST_DEVICE="$DEVICE" xvfb-run -a -s "-screen 0 1440x900x24" npm run test:editor -w emufleet
 
       - if: matrix.target == 'mcp'
@@ -91,11 +74,11 @@ jobs:
           call start_device "{\"device_id\":\"$DEVICE\",\"headless\":true}"
           call wait_for_boot "{\"device_id\":\"$DEVICE\",\"timeout_seconds\":270}" | tee boot.json
           grep -q '\\"status\\":\\"running\\"' boot.json
-          npm run tools -w emufleet-mcp && git diff --stat
+          npm run tools -w emufleet-mcp && mkdir -p out && cp mcp/src/standby.json out/ && git diff --stat
 
       - if: failure()
-        run: tail -n 60 emufleet.log appium.log 2>/dev/null || true
-      - if: always() && (matrix.target == 'vscode' || matrix.target == 'pytest')
+        run: tail -n 60 appium.log ~/.local/share/com.emufleet.desktop/logs/*.log 2>/dev/null || true
+      - if: always() && !startsWith(matrix.target, 'appium')
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}

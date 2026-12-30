@@ -10,14 +10,14 @@ Google's emulator and system images for you.
 ## Setup
 
 1. Install [EmuFleet](https://emufleet.com/download) and open it once.
-2. Turn on the local API in Connect.
+2. Turn on the local API in Connect, or run `emufleet api on` in a terminal.
 3. Open the EmuFleet view in the side bar.
 
 ## What you can do
 
 - Start and stop devices, and create one from 360 models.
 - See the live screen in an editor tab. Click, drag and type on it.
-- Right-click an APK, APKS, XAPK or AAB file and choose Install an App on a Device.
+- Right-click an APK, APKS, XAPK or APKM file and choose Install an App on a Device.
 - Read logcat in the Output view, with its level menu and filter.
 - Save a checkpoint and go back to it.
 - Open a deep link, set the location, take a screenshot.

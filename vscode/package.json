@@ -1,7 +1,7 @@
 {
   "name": "emufleet",
   "displayName": "EmuFleet: Android Emulators",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Create, start and use Android emulators inside VS Code, without Android Studio. Live device screen in an editor tab, app installs, logcat, checkpoints, and an MCP server for agents.",
   "publisher": "emufleet",
   "license": "MIT",
@@ -106,7 +106,7 @@
       "explorer/context": [
         {
           "command": "emufleet.installApp",
-          "when": "resourceScheme == file && resourceExtname =~ /^\\.(apk|apks|xapk|aab)$/ && emufleet.state == on",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(apk|apks|xapk|apkm)$/ && emufleet.state == on",
           "group": "2_workspace"
         }
       ]

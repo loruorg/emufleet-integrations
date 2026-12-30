@@ -8,7 +8,8 @@ Android Studio.
 
 ## Setup
 
-1. Install [EmuFleet](https://emufleet.com/download), create a device, and turn on the local API in Connect.
+1. Install [EmuFleet](https://emufleet.com/download), create a device, and turn on the local API in Connect. In GitHub Actions,
+   [setup-emufleet](https://github.com/loruorg/setup-emufleet) does this.
 2. `pip install pytest-emufleet`
 3. Name the device in `pyproject.toml`:
 

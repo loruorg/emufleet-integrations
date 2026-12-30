@@ -8,6 +8,7 @@ runs Android emulators on macOS, Windows and Linux without Android Studio.
 | [vscode](vscode) | VS Code, Cursor and other editors on Code OSS | Device list, live screen in an editor tab, app installs, logcat, checkpoints, MCP server for agents |
 | [appium](appium) | Appium 3 and 4 | Starts the device of a session, from a checkpoint if you want one, and stops it at the end |
 | [pytest](pytest) | pytest 8 and later | Fixtures for a running device, a checkpoint before each test, a screenshot and the log of each failed test |
+| [loruorg/setup-emufleet](https://github.com/loruorg/setup-emufleet) | GitHub Actions | Starts a device in a job |
 | [mcp](mcp) | MCP clients | Stdio server that passes the 60 tools of the app to an AI client |
 
 Each of them talks to the [local API](https://github.com/loruorg/emufleet/blob/main/docs/api.md) of the app on

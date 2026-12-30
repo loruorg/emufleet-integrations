@@ -14,7 +14,7 @@ interface Parts {
   logs: Logs;
 }
 
-const APPS = { "Android apps": ["apk", "apks", "xapk", "aab"] };
+const APPS = { "Android apps": ["apk", "apks", "xapk", "apkm"] };
 
 function progress<T>(title: string, work: () => Promise<T>): Thenable<T> {
   return vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title }, work);

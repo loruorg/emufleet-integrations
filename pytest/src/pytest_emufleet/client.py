@@ -192,7 +192,7 @@ class Device:
             return False
 
     def install(self, path: str | os.PathLike[str], *, grant_permissions: bool = True) -> None:
-        """Install an APK, APKS, XAPK or AAB file. A version that is on the device is replaced."""
+        """Install an APK, APKS, XAPK or APKM file. A version that is on the device is replaced."""
         self.call("install_apk", path=str(Path(path).resolve()), reinstall=True, grant_permissions=grant_permissions)
 
     def launch(self, package: str) -> None:

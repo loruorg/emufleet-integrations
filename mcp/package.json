@@ -1,6 +1,6 @@
 {
   "name": "emufleet-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MCP server for Android emulators. It connects an AI client to the EmuFleet app: start a device, install an app, tap, type, take screenshots and read logs.",
   "keywords": [
     "mcp",
