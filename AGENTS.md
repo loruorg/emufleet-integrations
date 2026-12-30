@@ -10,10 +10,12 @@ Each folder is one package for another program's marketplace. All of them use th
 - `mcp/src/standby.json` is what the bridge answers while the app is off. After a release of the app that changes the tools,
   run `npm run tools -w emufleet-mcp` with the app open.
 - The user-facing word for a snapshot is "checkpoint", as in the app.
+- The Appium plugin needs `@appium/base-plugin` as a dependency. `appium/plugin.js` resolves only for a plugin that has a
+  `node_modules` folder of its own, and inside this repository it always resolves. Test the packed file outside of it.
 - No telemetry, and no network destination except the app.
 
 Before a push: the commands under "Develop" in the README. The Real app workflow then runs each package against the
 released EmuFleet app and a real device, and keeps pictures of the VS Code window as an artifact.
 
 Release: raise the version in the package (and in `mcp/server.json`), add the change to `vscode/CHANGELOG.md`, push, and run
-the Publish workflow.
+the Publish workflow. A tag `v*` makes a GitHub release with the files of all packages.

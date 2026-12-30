@@ -1,4 +1,4 @@
-import { BasePlugin } from "appium/plugin.js";
+import { BasePlugin } from "@appium/base-plugin";
 import { EmuFleet, isActive } from "@emufleet/client";
 import { takeRequest, useDevice, type W3CCapabilities } from "./capabilities.ts";
 

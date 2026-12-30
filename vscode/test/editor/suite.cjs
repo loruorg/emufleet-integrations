@@ -57,6 +57,8 @@ exports.run = async () => {
   assert.equal((await device()).status, "running");
   await until("the screen tab", () => tabs().includes(name), 10);
   await tool("launch_app", { device_id: name, package: "com.android.settings" });
+  // A new device draws its first app slowly.
+  if (SHOTS) await sleep(20_000);
   await shot("screen");
 
   await run("emufleet.showLog", await device());
