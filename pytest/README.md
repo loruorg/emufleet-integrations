@@ -33,6 +33,7 @@ import pytest
 from appium import webdriver
 from appium.options.android import UiAutomator2Options
 
+
 @pytest.fixture
 def driver(emufleet_device):
     options = UiAutomator2Options().load_capabilities(emufleet_device.appium_capabilities)

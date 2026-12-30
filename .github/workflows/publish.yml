@@ -1,4 +1,4 @@
-# Publishes each package whose version is not in its registry yet: raise the version and push. npm, PyPI and the
+# Publishes each package whose version is not in its registry yet: raise the version, push and run it. npm, PyPI and the
 # Visual Studio Marketplace trust this file (trusted publishing), so there is no token to renew. When the file gets
 # another name, change the policy in each registry too.
 name: Publish
@@ -29,6 +29,25 @@ jobs:
             version=$(node -p "require('./$folder/package.json').version")
             npm view "$name@$version" version 2>/dev/null | grep -q . || npm publish -w "$name" --access public
           done
+  mcp-registry:
+    needs: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Publish the version to the official MCP registry
+        working-directory: mcp
+        run: |
+          version=$(node -p "require('./server.json').version")
+          listed="https://registry.modelcontextprotocol.io/v0.1/servers/io.github.loruorg%2Femufleet/versions/$version"
+          if curl -fs -o /dev/null "$listed"; then exit 0; fi
+          gh release download --repo modelcontextprotocol/registry --pattern 'mcp-publisher_linux_amd64.tar.gz' --output - | tar -xz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+        env:
+          GH_TOKEN: ${{ github.token }}
   pypi:
     runs-on: ubuntu-latest
     environment: pypi
