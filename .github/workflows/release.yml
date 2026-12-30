@@ -1,0 +1,26 @@
+# A tag `v*` makes a GitHub release with the files that a user can install without a registry.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@v7
+      - run: npm ci
+      - run: npm test
+      - run: npm run package -w emufleet
+      - run: npm pack -w emufleet-mcp -w appium-emufleet-plugin
+      - run: uv build --out-dir ../
+        working-directory: pytest
+      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes ./*.tgz ./*.whl vscode/build/*.vsix
+        env:
+          GH_TOKEN: ${{ github.token }}
