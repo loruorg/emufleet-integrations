@@ -1,1 +1,2095 @@
-{"serverInfo":{},"instructions":"","tools":[]}
+{
+ "serverInfo": {
+  "name": "emufleet",
+  "title": "EmuFleet",
+  "version": "0.2.0"
+ },
+ "instructions": "EmuFleet runs Android emulators on this computer. Call list_devices first. device_id takes a device id or a display name. A started device boots for up to a few minutes: call wait_for_boot before screenshot, tap, shell or logcat_tail. tap and swipe take points as fractions of the screen, from 0 to 1.",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List devices"
+   },
+   "description": "List every emulator EmuFleet manages, with its id, name, status, API level and console port.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_devices",
+   "title": "List devices"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get device"
+   },
+   "description": "Get one device record.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_device",
+   "title": "Get device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Start device"
+   },
+   "description": "Start a stopped device. Returns when the emulator process is launched; the device then boots, which takes from seconds to minutes. Poll get_device until status is \"running\".",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "headless": {
+      "description": "Run without an emulator window. Default false.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "start_device",
+   "title": "Start device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Stop device"
+   },
+   "description": "Stop a running device.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "stop_device",
+   "title": "Stop device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Restart device"
+   },
+   "description": "Restart the Android system of a running device. The device keeps its record, its live screen and its route. Its status goes to \"booting\", then \"running\". Poll get_device until status is \"running\".",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "restart_device",
+   "title": "Restart device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Open window"
+   },
+   "description": "Show a device in its own EmuFleet window on this computer, or the fleet wall when device_id is not given. A window that is open comes to the front.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "start": {
+      "description": "Start the device if it is stopped. Default false.",
+      "type": "boolean"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "open_window",
+   "title": "Open window"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Create device"
+   },
+   "description": "Create a device from a hardware profile (list_device_profiles) and an installed system image (list_images).",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "image": {
+      "description": "Installed image package id from list_images, such as system-images;android-35;google_apis;arm64-v8a.",
+      "type": "string"
+     },
+     "name": {
+      "description": "Display name. Default: the profile's name.",
+      "type": "string"
+     },
+     "profile_id": {
+      "description": "Profile id from list_device_profiles.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "profile_id",
+     "image"
+    ],
+    "type": "object"
+   },
+   "name": "create_device",
+   "title": "Create device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Delete device"
+   },
+   "description": "Delete a stopped device and all of its data. Cannot be undone.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "delete_device",
+   "title": "Delete device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List system images"
+   },
+   "description": "List the Android system images installed on this computer.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_images",
+   "title": "List system images"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List device profiles"
+   },
+   "description": "List the hardware profiles a device can be created from.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "query": {
+      "description": "Keep only profiles whose id, brand or name contains this text.",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_device_profiles",
+   "title": "List device profiles"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Take screenshot"
+   },
+   "description": "Capture the screen of a running device. max_width scales the reply down; format jpeg makes it smaller still.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "format": {
+      "description": "Default png.",
+      "enum": [
+       "png",
+       "jpeg"
+      ],
+      "type": "string"
+     },
+     "max_width": {
+      "description": "Scale the image down to this width, in proportion.",
+      "minimum": 64,
+      "type": "integer"
+     },
+     "quality": {
+      "description": "JPEG quality. Default 80.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "save_to_directory": {
+      "description": "Also save the full-size PNG into this absolute host folder. Never overwrites a file.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "screenshot",
+   "title": "Take screenshot"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Run shell command"
+   },
+   "description": "Run a command with the device's sh (adb shell). Output is cut at 64 KiB per stream.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "command": {
+      "description": "Command line for the device's sh, such as: getprop ro.build.version.release",
+      "type": "string"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "timeout_seconds": {
+      "description": "Deadline. Default 30.",
+      "maximum": 120,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "device_id",
+     "command"
+    ],
+    "type": "object"
+   },
+   "name": "shell",
+   "title": "Run shell command"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Install APK"
+   },
+   "description": "Install an APK, split APK set or app bundle from a path on this computer.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "allow_downgrade": {
+      "description": "Allow a lower version code.",
+      "type": "boolean"
+     },
+     "allow_test": {
+      "description": "Allow a test-only (debug) APK.",
+      "type": "boolean"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "grant_permissions": {
+      "description": "Grant every runtime permission.",
+      "type": "boolean"
+     },
+     "path": {
+      "description": "Absolute path of the .apk, .apks, .xapk or .aab file on this computer.",
+      "type": "string"
+     },
+     "reinstall": {
+      "description": "Replace an installed version.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "device_id",
+     "path"
+    ],
+    "type": "object"
+   },
+   "name": "install_apk",
+   "title": "Install APK"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Set GPS location"
+   },
+   "description": "Set the device's GPS position.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "altitude": {
+      "description": "Meters.",
+      "type": "number"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "latitude": {
+      "maximum": 90,
+      "minimum": -90,
+      "type": "number"
+     },
+     "longitude": {
+      "maximum": 180,
+      "minimum": -180,
+      "type": "number"
+     }
+    },
+    "required": [
+     "device_id",
+     "latitude",
+     "longitude"
+    ],
+    "type": "object"
+   },
+   "name": "set_location",
+   "title": "Set GPS location"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List snapshots"
+   },
+   "description": "List the device's saved snapshots.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "list_snapshots",
+   "title": "List snapshots"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Save snapshot"
+   },
+   "description": "Save the running device's state as a named snapshot. Replaces a snapshot with the same name.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "name": {
+      "description": "Snapshot name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "save_snapshot",
+   "title": "Save snapshot"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Load snapshot"
+   },
+   "description": "Restore the running device to a named snapshot. Its current state is lost.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "name": {
+      "description": "Snapshot name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "load_snapshot",
+   "title": "Load snapshot"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Read logcat"
+   },
+   "description": "Return the last lines of the device's log.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "lines": {
+      "description": "Default 200.",
+      "maximum": 5000,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "logcat_tail",
+   "title": "Read logcat"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List routes"
+   },
+   "description": "List the saved proxies and VPNs, and which device uses which route. Passwords and keys are never returned.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_routes",
+   "title": "List routes"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Add proxy"
+   },
+   "description": "Save a proxy. Give a link (a proxy line or a share link), or protocol, host and port.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "cipher": {
+      "description": "Shadowsocks cipher, such as chacha20-ietf-poly1305.",
+      "type": "string"
+     },
+     "host": {
+      "type": "string"
+     },
+     "link": {
+      "description": "A line such as host:port:user:pass, or a link such as socks5://user:pass@host:1080, ss://..., vless://..., vmess://... or trojan://....",
+      "type": "string"
+     },
+     "name": {
+      "description": "Display name. Default: the link name, else host:port.",
+      "type": "string"
+     },
+     "password": {
+      "type": "string"
+     },
+     "port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "protocol": {
+      "enum": [
+       "http",
+       "https",
+       "socks4",
+       "socks5",
+       "shadowsocks",
+       "vless",
+       "vmess",
+       "trojan"
+      ],
+      "type": "string"
+     },
+     "tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "username": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "add_proxy",
+   "title": "Add proxy"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Import routes"
+   },
+   "description": "Save every valid route in a text: proxy lines, share links, a JSON export or WireGuard configs. Routes that are already saved are skipped.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "default_protocol": {
+      "enum": [
+       "http",
+       "https",
+       "socks4",
+       "socks5",
+       "shadowsocks",
+       "vless",
+       "vmess",
+       "trojan"
+      ],
+      "type": "string"
+     },
+     "text": {
+      "description": "One proxy or link per line, a JSON export, or one or more WireGuard .conf texts.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   },
+   "name": "import_routes",
+   "title": "Import routes"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Check route"
+   },
+   "description": "Send one HTTPS request and one encrypted DNS handshake through a route. Returns the exit address, country, latency and whether encrypted DNS works.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "route_id": {
+      "description": "Route id from list_routes.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "route_id"
+    ],
+    "type": "object"
+   },
+   "name": "check_route",
+   "title": "Check route"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Assign route"
+   },
+   "description": "Send a device's traffic through a route. A running device changes at once. Leave out route_id, or pass null, to send the device direct.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "route_id": {
+      "description": "Route id from list_routes. Null or left out: direct.",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "assign_route",
+   "title": "Assign route"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Delete route"
+   },
+   "description": "Delete a saved route. Refused while a device uses it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "route_id": {
+      "description": "Route id from list_routes.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "route_id"
+    ],
+    "type": "object"
+   },
+   "name": "delete_route",
+   "title": "Delete route"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Tap"
+   },
+   "description": "Touch the screen at one point. x and y are fractions of the screen width and height, from 0 to 1: x / width and y / height on a screenshot. hold_ms makes a long press.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "hold_ms": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "x": {
+      "description": "Fraction of the screen width, from the left.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "y": {
+      "description": "Fraction of the screen height, from the top.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "device_id",
+     "x",
+     "y"
+    ],
+    "type": "object"
+   },
+   "name": "tap",
+   "title": "Tap"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Swipe"
+   },
+   "description": "Drag from one point to another. Points are fractions of the screen, from 0 to 1. A swipe up from y 0.8 to y 0.2 scrolls a list down.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "duration_ms": {
+      "maximum": 10000,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "from_x": {
+      "description": "Start, fraction of the width.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "from_y": {
+      "description": "Start, fraction of the height.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "to_x": {
+      "description": "End, fraction of the width.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "to_y": {
+      "description": "End, fraction of the height.",
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "device_id",
+     "from_x",
+     "from_y",
+     "to_x",
+     "to_y"
+    ],
+    "type": "object"
+   },
+   "name": "swipe",
+   "title": "Swipe"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Type text"
+   },
+   "description": "Type text into the field that has focus. Tap the field first.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 2000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "text"
+    ],
+    "type": "object"
+   },
+   "name": "type_text",
+   "title": "Type text"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Press key"
+   },
+   "description": "Press one Android key: HOME, BACK, ENTER, APP_SWITCH, VOLUME_UP, POWER, DEL, or any KEYCODE_ name or number.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "key": {
+      "description": "Key name such as HOME or KEYCODE_BACK, or a keycode number.",
+      "type": "string"
+     },
+     "long_press": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "device_id",
+     "key"
+    ],
+    "type": "object"
+   },
+   "name": "press_key",
+   "title": "Press key"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List apps"
+   },
+   "description": "List the packages installed on a running device.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "filter": {
+      "description": "third_party: installed by a user or adb. Default all.",
+      "enum": [
+       "all",
+       "third_party",
+       "system",
+       "disabled",
+       "enabled"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "list_apps",
+   "title": "List apps"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Launch app"
+   },
+   "description": "Start an app at its launcher activity, or at component when given.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "component": {
+      "description": "Activity, such as .MainActivity.",
+      "type": "string"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "package": {
+      "description": "Package name, such as com.android.settings.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "package"
+    ],
+    "type": "object"
+   },
+   "name": "launch_app",
+   "title": "Launch app"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Uninstall app"
+   },
+   "description": "Remove an app and, unless keep_data is true, its data.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "keep_data": {
+      "type": "boolean"
+     },
+     "package": {
+      "description": "Package name, such as com.android.settings.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "package"
+    ],
+    "type": "object"
+   },
+   "name": "uninstall_app",
+   "title": "Uninstall app"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Push file"
+   },
+   "description": "Copy a file or folder from this computer to the device. A file on the device with the same path is replaced only when overwrite is true; otherwise the reply is {\"status\":\"exists\"} with its path.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "local_path": {
+      "description": "Absolute path on this computer.",
+      "type": "string"
+     },
+     "overwrite": {
+      "description": "Replace a file at the target path. Default false.",
+      "type": "boolean"
+     },
+     "remote_path": {
+      "description": "Path on the device, such as /sdcard/Download/a.txt.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "local_path",
+     "remote_path"
+    ],
+    "type": "object"
+   },
+   "name": "push_file",
+   "title": "Push file"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Pull file"
+   },
+   "description": "Copy a file or folder from the device to this computer. A local file with the same path is replaced only when overwrite is true; otherwise the reply is {\"status\":\"exists\"} with its path.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "local_path": {
+      "description": "Absolute path on this computer.",
+      "type": "string"
+     },
+     "overwrite": {
+      "description": "Replace a file at the target path. Default false.",
+      "type": "boolean"
+     },
+     "remote_path": {
+      "description": "Path on the device.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "remote_path",
+     "local_path"
+    ],
+    "type": "object"
+   },
+   "name": "pull_file",
+   "title": "Pull file"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Battery"
+   },
+   "description": "Read the battery, or change it: level in percent, charger on or off, status and health. With only device_id, nothing changes.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "charger": {
+      "description": "True: on the charger.",
+      "type": "boolean"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "health": {
+      "enum": [
+       "unknown",
+       "good",
+       "overheat",
+       "dead",
+       "overvoltage",
+       "failure"
+      ],
+      "type": "string"
+     },
+     "level": {
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "unknown",
+       "charging",
+       "discharging",
+       "not-charging",
+       "full"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "battery",
+   "title": "Battery"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Rotate"
+   },
+   "description": "Turn the device to an orientation, or a quarter turn when none is given. The reply gives the sensor rotation and, in screen, what Android shows: kind follows, held (with shows and reason autoRotateOff or locked) or unread. Set auto_rotate to turn on auto-rotate in Android first.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "auto_rotate": {
+      "description": "True: turn on auto-rotate in Android first, so the screen turns with the device.",
+      "type": "boolean"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "orientation": {
+      "enum": [
+       "portrait",
+       "landscape",
+       "reversePortrait",
+       "reverseLandscape"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "rotate",
+   "title": "Rotate"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List sensors"
+   },
+   "description": "List the device's sensors with their current values.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "list_sensors",
+   "title": "List sensors"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Set sensor"
+   },
+   "description": "Set one sensor's values, such as acceleration x y z in m/s². Names come from list_sensors.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "name": {
+      "description": "Sensor name from list_sensors, such as acceleration.",
+      "type": "string"
+     },
+     "values": {
+      "items": {
+       "type": "number"
+      },
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "device_id",
+     "name",
+     "values"
+    ],
+    "type": "object"
+   },
+   "name": "set_sensor",
+   "title": "Set sensor"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Set network"
+   },
+   "description": "Shape the device's cellular link: speed and delay, each a profile name or exact values.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "delay": {
+      "oneOf": [
+       {
+        "enum": [
+         "gsm",
+         "hscsd",
+         "gprs",
+         "edge",
+         "umts",
+         "hsdpa",
+         "lte",
+         "evdo",
+         "5g",
+         "unlimited"
+        ],
+        "type": "string"
+       },
+       {
+        "additionalProperties": false,
+        "properties": {
+         "max_ms": {
+          "minimum": 0,
+          "type": "integer"
+         },
+         "min_ms": {
+          "minimum": 0,
+          "type": "integer"
+         }
+        },
+        "required": [
+         "min_ms",
+         "max_ms"
+        ],
+        "type": "object"
+       }
+      ]
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "speed": {
+      "oneOf": [
+       {
+        "enum": [
+         "gsm",
+         "hscsd",
+         "gprs",
+         "edge",
+         "umts",
+         "hsdpa",
+         "lte",
+         "evdo",
+         "5g",
+         "unlimited"
+        ],
+        "type": "string"
+       },
+       {
+        "additionalProperties": false,
+        "properties": {
+         "down_kbits": {
+          "minimum": 0,
+          "type": "integer"
+         },
+         "up_kbits": {
+          "minimum": 0,
+          "type": "integer"
+         }
+        },
+        "required": [
+         "up_kbits",
+         "down_kbits"
+        ],
+        "type": "object"
+       }
+      ]
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "set_network",
+   "title": "Set network"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get device route"
+   },
+   "description": "What a device's route does now: the route id, its state, what goes through it and what goes direct (tcp, dns, udp), the last error, and the bytes carried.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_device_route",
+   "title": "Get device route"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Add port forward"
+   },
+   "description": "Forward a TCP port on 127.0.0.1 of this computer to a port on the device. host_port 0 picks a free port; the reply names it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "guest_port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "host_port": {
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "device_id",
+     "host_port",
+     "guest_port"
+    ],
+    "type": "object"
+   },
+   "name": "add_port_forward",
+   "title": "Add port forward"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Wait for boot"
+   },
+   "description": "Wait until a started device has finished its boot. Returns the device record when its status is \"running\", or fails when it stops, fails or the time runs out.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "timeout_seconds": {
+      "maximum": 600,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "wait_for_boot",
+   "title": "Wait for boot"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Install system image"
+   },
+   "description": "Download and install an Android system image, so create_device can use it. Returns at once; the download takes minutes. Call list_images until the package is there.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "package": {
+      "description": "SDK package id, such as system-images;android-35;google_apis;arm64-v8a.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "package"
+    ],
+    "type": "object"
+   },
+   "name": "install_image",
+   "title": "Install system image"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Delete snapshot"
+   },
+   "description": "Delete one named snapshot of a device.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "name": {
+      "description": "Snapshot name from list_snapshots.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "delete_snapshot",
+   "title": "Delete snapshot"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Wipe device"
+   },
+   "description": "Erase a stopped device's data at its next start: apps, accounts and files. delete_snapshots also removes its named snapshots.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "delete_snapshots": {
+      "type": "boolean"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "wipe_device",
+   "title": "Wipe device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Clone device"
+   },
+   "description": "Make a new device that is a copy of a stopped device, data included.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "name": {
+      "description": "Name of the copy. A name is made when empty.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "clone_device",
+   "title": "Clone device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Start recording"
+   },
+   "description": "Record the screen to a video file on this computer. audio records sound too, through the emulator. Returns the recording with its id; call stop_recording with it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "audio": {
+      "type": "boolean"
+     },
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "directory": {
+      "description": "Absolute folder for the file. The captures folder when empty.",
+      "type": "string"
+     },
+     "duration_seconds": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "start_recording",
+   "title": "Start recording"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Stop recording"
+   },
+   "description": "Stop a recording and return it with the paths of its files.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "recording_id": {
+      "description": "Id from start_recording.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "recording_id"
+    ],
+    "type": "object"
+   },
+   "name": "stop_recording",
+   "title": "Stop recording"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List macros"
+   },
+   "description": "List the saved macros: id, name, shortcut and number of steps.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_macros",
+   "title": "List macros"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get macro"
+   },
+   "description": "One macro with all its steps.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "macro_id": {
+      "description": "Macro id from list_macros, or the macro's exact name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "macro_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_macro",
+   "title": "Get macro"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Create macro"
+   },
+   "description": "Save a new macro from steps. Each step waits delayMs, then does its action. Example step: {\"kind\": \"tap\", \"x\": 0.5, \"y\": 0.9, \"delayMs\": 500}.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "maxLength": 100,
+      "type": "string"
+     },
+     "shortcut": {
+      "description": "A key combination such as Ctrl+Shift+1 that plays it on the focused device.",
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "description": "One step. kind picks the action. delayMs is the wait before it. Positions are fractions of the screen, from 0 to 1.",
+       "properties": {
+        "command": {
+         "description": "shell.",
+         "type": "string"
+        },
+        "delayMs": {
+         "minimum": 0,
+         "type": "integer"
+        },
+        "durationMs": {
+         "description": "swipe.",
+         "minimum": 0,
+         "type": "integer"
+        },
+        "finger": {
+         "description": "touch.",
+         "minimum": 0,
+         "type": "integer"
+        },
+        "holdMs": {
+         "description": "longPress.",
+         "minimum": 1,
+         "type": "integer"
+        },
+        "key": {
+         "description": "key: HOME, BACK, ENTER, or a KEYCODE_ name or number.",
+         "type": "string"
+        },
+        "kind": {
+         "enum": [
+          "tap",
+          "longPress",
+          "swipe",
+          "scroll",
+          "touch",
+          "key",
+          "text",
+          "wait",
+          "launchApp",
+          "shell",
+          "screenshot"
+         ],
+         "type": "string"
+        },
+        "longPress": {
+         "description": "key.",
+         "type": "boolean"
+        },
+        "ms": {
+         "description": "wait.",
+         "minimum": 0,
+         "type": "integer"
+        },
+        "package": {
+         "description": "launchApp.",
+         "type": "string"
+        },
+        "phase": {
+         "description": "touch.",
+         "enum": [
+          "down",
+          "move",
+          "up"
+         ],
+         "type": "string"
+        },
+        "text": {
+         "description": "text.",
+         "type": "string"
+        },
+        "times": {
+         "description": "key.",
+         "minimum": 1,
+         "type": "integer"
+        },
+        "toX": {
+         "maximum": 1,
+         "minimum": 0,
+         "type": "number"
+        },
+        "toY": {
+         "maximum": 1,
+         "minimum": 0,
+         "type": "number"
+        },
+        "x": {
+         "maximum": 1,
+         "minimum": 0,
+         "type": "number"
+        },
+        "y": {
+         "maximum": 1,
+         "minimum": 0,
+         "type": "number"
+        }
+       },
+       "required": [
+        "kind"
+       ],
+       "type": "object"
+      },
+      "maxItems": 10000,
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "steps"
+    ],
+    "type": "object"
+   },
+   "name": "create_macro",
+   "title": "Create macro"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Delete macro"
+   },
+   "description": "Delete a saved macro.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "macro_id": {
+      "description": "Macro id from list_macros, or the macro's exact name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "macro_id"
+    ],
+    "type": "object"
+   },
+   "name": "delete_macro",
+   "title": "Delete macro"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Run macro"
+   },
+   "description": "Play a macro on devices, a sync group, or every running device. Give one of device_ids, sync_group_id or all_running. It plays once unless repeat, until_stopped or duration_ms is given. Returns the run at once; call macro_status for progress.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "all_running": {
+      "type": "boolean"
+     },
+     "device_ids": {
+      "description": "Device ids or exact display names.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "duration_ms": {
+      "description": "Start loops until this much time has gone.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "gap_ms": {
+      "description": "Pause between loops.",
+      "minimum": 0,
+      "type": "integer"
+     },
+     "macro_id": {
+      "description": "Macro id from list_macros, or the macro's exact name.",
+      "type": "string"
+     },
+     "repeat": {
+      "maximum": 100000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "speed": {
+      "maximum": 4,
+      "minimum": 0.25,
+      "type": "number"
+     },
+     "sync_group_id": {
+      "type": "string"
+     },
+     "until_stopped": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "macro_id"
+    ],
+    "type": "object"
+   },
+   "name": "run_macro",
+   "title": "Run macro"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Stop macro"
+   },
+   "description": "Stop playback. With run_id, that run. With device_ids, what plays there. With neither, every run.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_ids": {
+      "description": "Device ids or exact display names.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "run_id": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "stop_macro",
+   "title": "Stop macro"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Macro status"
+   },
+   "description": "The runs, newest first, with the state, loop and step of each device, and the recordings in progress. With run_id, that run only.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "run_id": {
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "macro_status",
+   "title": "Macro status"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Pause device"
+   },
+   "description": "Freeze a running device: the VM stops and keeps its state, and uses almost no CPU. adb commands to it fail until resume_device.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "pause_device",
+   "title": "Pause device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Resume device"
+   },
+   "description": "Continue a paused device where it stopped.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "resume_device",
+   "title": "Resume device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Shake device"
+   },
+   "description": "Shake a running device: a short accelerometer burst that apps read as a shake. The accelerometer then goes back to its reading.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id"
+    ],
+    "type": "object"
+   },
+   "name": "shake_device",
+   "title": "Shake device"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Open URL"
+   },
+   "description": "Open a URL or a deep link in a running device, as a tap on the link would: an android.intent.action.VIEW intent. Fails when no app on the device opens it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "url": {
+      "description": "A link with a scheme, such as https://example.com or myapp://product/42.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_id",
+     "url"
+    ],
+    "type": "object"
+   },
+   "name": "open_url",
+   "title": "Open URL"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Import media"
+   },
+   "description": "Copy host files to a running device. Photos and videos go to Pictures, Movies or DCIM/Camera and show in the gallery at once; other files go to Download. APKs and folders are skipped. Returns where each file went.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "device_id": {
+      "description": "Device id from list_devices, or the device's exact display name.",
+      "type": "string"
+     },
+     "paths": {
+      "description": "Absolute host paths of files.",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "device_id",
+     "paths"
+    ],
+    "type": "object"
+   },
+   "name": "import_media",
+   "title": "Import media"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Set eco mode"
+   },
+   "description": "Turn eco mode on or off. With eco mode on, a running device that no EmuFleet window shows gets a low process priority after 5 seconds, and its normal priority back when a window shows it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "type": "object"
+   },
+   "name": "set_eco_mode",
+   "title": "Set eco mode"
+  }
+ ]
+}

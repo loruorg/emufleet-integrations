@@ -1,0 +1,19 @@
+# EmuFleet integrations
+
+Each folder is one package for another program's marketplace. All of them use the local API of the EmuFleet app
+(`docs/api.md` in loruorg/emufleet).
+
+- `client/` is private and is bundled into the TypeScript packages. Only it reads the token and talks HTTP. The Python
+  plugin has its own client, because it has no dependencies except pytest.
+- The app must prove that it holds the token before a client sends it (`GET /v1/proof`). Keep that.
+- EmuFleet has its own adb server on port 5137. A tool that uses the default port sees its devices as `unauthorized`.
+- `mcp/src/standby.json` is what the bridge answers while the app is off. After a release of the app that changes the tools,
+  run `npm run tools -w emufleet-mcp` with the app open.
+- The user-facing word for a snapshot is "checkpoint", as in the app.
+- No telemetry, and no network destination except the app.
+
+Before a push: the commands under "Develop" in the README. For a change in `vscode/`, also
+`npm run package -w emufleet && npm run test:editor -w emufleet` on Linux with the real app.
+
+Release: raise the version in the package (and in `mcp/server.json`), add the change to `vscode/CHANGELOG.md`, push, and run
+the Publish workflow.

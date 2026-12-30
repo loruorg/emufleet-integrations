@@ -6,7 +6,7 @@ const HELP = `emufleet-mcp connects an MCP client to the EmuFleet app on this co
 
 Add it to your AI client as a stdio server: npx -y emufleet-mcp
 Get EmuFleet: https://emufleet.com/download
-Setup and tools: https://emufleet.com/integrations/mcp
+Setup and tools: https://emufleet.com/docs/mcp
 `;
 
 if (process.argv.length > 2 || process.stdin.isTTY) {

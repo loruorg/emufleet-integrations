@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pytest-emufleet"
+version = "1.0.0"
+description = "pytest plugin that starts an Android emulator for your tests, resets it to a checkpoint, and keeps a screenshot and the log of each failed test. Uses the free EmuFleet app."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "EmuFleet", email = "contact@emufleet.com" }]
+keywords = ["pytest", "android", "emulator", "android-emulator", "avd", "adb", "appium", "mobile-testing", "test-automation"]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Framework :: Pytest",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Testing",
+  "Topic :: System :: Emulators",
+  "Typing :: Typed",
+]
+dependencies = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://emufleet.com/integrations/pytest"
+Documentation = "https://emufleet.com/integrations/pytest"
+Repository = "https://github.com/loruorg/emufleet-integrations"
+Issues = "https://github.com/loruorg/emufleet-integrations/issues"
+
+[project.entry-points.pytest11]
+emufleet = "pytest_emufleet.plugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pytest_emufleet"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ANN", "RUF"]
+# The arguments and answers of the API are JSON.
+ignore = ["ANN401"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[dependency-groups]
+dev = ["mypy==2.5.0", "ruff", "pytest>=8"]

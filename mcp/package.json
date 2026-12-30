@@ -14,7 +14,7 @@
     "mobile-testing",
     "ai-agents"
   ],
-  "homepage": "https://emufleet.com/integrations/mcp",
+  "homepage": "https://emufleet.com/docs/mcp",
   "bugs": "https://github.com/loruorg/emufleet-integrations/issues",
   "repository": {
     "type": "git",
