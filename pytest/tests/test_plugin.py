@@ -63,3 +63,20 @@ def test_a_shell_command_that_fails_raises(app: FakeApp) -> None:
     device = EmuFleet().device("Pixel 8")
     with pytest.raises(EmuFleetError, match="'false' ended with code 1: no"):
         device.shell("false")
+
+
+def test_an_emulator_that_ends_during_a_load_is_restarted(app: FakeApp) -> None:
+    app.device.update(status="running", port=5554)
+    app.crashes = 2
+    device = EmuFleet().device("d1")
+    device.load_checkpoint("clean", headless=True)
+    assert device.status == "running"
+    assert app.tools().count("load_snapshot") == 3
+    assert ("start_device", {"device_id": "d1", "headless": True}) in app.calls
+
+
+def test_an_unknown_checkpoint_is_an_error_at_once(app: FakeApp) -> None:
+    app.device.update(status="running", port=5554)
+    with pytest.raises(EmuFleetError, match="no checkpoint with that name"):
+        EmuFleet().device("d1").load_checkpoint("unknown")
+    assert "stop_device" not in app.tools()

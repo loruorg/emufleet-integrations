@@ -37,7 +37,7 @@ USB phones and other emulators work beside it.
 | Capability | Default | |
 | --- | --- | --- |
 | `emufleet:device` | required | The name or the id of a device in EmuFleet |
-| `emufleet:checkpoint` | none | A checkpoint that is loaded before the session, so that each session starts from the same state. Save it in EmuFleet |
+| `emufleet:checkpoint` | none | A checkpoint that is loaded before the session, so that each session starts from the same state. Save it in EmuFleet. The Android emulator sometimes ends during a load, and the plugin then restarts the device |
 | `emufleet:headless` | `false` | Start the device without a window |
 | `emufleet:bootTimeout` | `300` | Seconds to wait for Android |
 | `emufleet:keepRunning` | `false` | Leave the device on after the session. A device that was on before the session stays on in each case |

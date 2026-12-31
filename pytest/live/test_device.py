@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import os
+import re
+import signal
 import subprocess
+import sys
 import time
 from collections.abc import Iterator
 
@@ -48,6 +51,17 @@ def test_leaves_a_file(emufleet_device: Device) -> None:
 @pytest.mark.emufleet_checkpoint("pytest-clean")
 def test_the_file_is_gone(emufleet_device: Device) -> None:
     assert "note.txt" not in emufleet_device.shell("ls /data/local/tmp")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="finds the process with ss")
+def test_a_crash_of_the_emulator_is_repaired(emufleet_device: Device) -> None:
+    port = emufleet_device.call("get_device")["port"]
+    listeners = subprocess.run(["ss", "-ltnpH", f"sport = :{port}"], capture_output=True, text=True, check=True)
+    process = re.search(r"pid=(\d+)", listeners.stdout)
+    assert process, listeners.stdout
+    os.kill(int(process[1]), signal.SIGKILL)
+    emufleet_device.load_checkpoint("pytest-clean", headless=True)
+    assert emufleet_device.shell("getprop sys.boot_completed").strip() == "1"
 
 
 def test_screen_and_log(emufleet_device: Device) -> None:

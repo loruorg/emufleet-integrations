@@ -33,6 +33,18 @@ export function fakeDevice(over: Partial<Device> = {}): Device {
   };
 }
 
+class Refusal {
+  readonly status: number;
+  readonly kind: string;
+  readonly message: string;
+
+  constructor(status: number, kind: string, message: string) {
+    this.status = status;
+    this.kind = kind;
+    this.message = message;
+  }
+}
+
 async function text(request: IncomingMessage): Promise<string> {
   let body = "";
   for await (const chunk of request) body += String(chunk);
@@ -41,9 +53,10 @@ async function text(request: IncomingMessage): Promise<string> {
 
 /**
  * An HTTP server that answers as the app does for the calls that the packages make. A started device
- * is `booting` for one answer and then `running`. After a checkpoint, adb has no connection for one answer.
+ * is `booting` for one answer and then `running`. After a checkpoint, adb has no connection for one answer. `loads` says
+ * how the next loads of a checkpoint end, when the emulator fails.
  */
-export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string } = {}): Promise<FakeEmuFleet> {
+export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string; loads?: "crash"[] } = {}): Promise<FakeEmuFleet> {
   const devices = options.devices ?? [fakeDevice()];
   const calls: Call[] = [];
 
@@ -53,7 +66,11 @@ export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string
     if (tool === "list_devices") return devices;
     const device = devices.find((d) => d.id === args["device_id"] || d.display_name === args["device_id"]);
     if (!device) return null;
-    if (tool === "load_snapshot") offline = true;
+    if (tool === "load_snapshot") {
+      if (options.loads?.shift() === "crash") return new Refusal(409, "not_running", "The emulator is not running.");
+      if (args["name"] === "unknown") return new Refusal(404, "not_found", "There is no checkpoint with that name.");
+      offline = true;
+    }
     if (tool === "shell") {
       const answer = offline ? { exit_code: 1, stdout: "", stderr: "adb: device offline" } : { exit_code: 0, stdout: "", stderr: "" };
       offline = false;
@@ -86,6 +103,9 @@ export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string
     const call = { tool: url.pathname.replace("/v1/tools/", ""), args: body };
     calls.push(call);
     const answer = run(call);
+    if (answer instanceof Refusal) {
+      return reply(answer.status, { error: { kind: answer.kind, message: answer.message } });
+    }
     if (answer === null) return reply(404, { error: { kind: "not_found", message: "No device has that id or name." } });
     return reply(200, answer);
   });

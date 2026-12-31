@@ -54,7 +54,7 @@ subprocess.run(["scrcpy"], env=os.environ | emufleet_device.adb_env)
 | Command line | `pytest.ini` | |
 | --- | --- | --- |
 | `--emufleet-device` | `emufleet_device` | Name or id of the device |
-| `--emufleet-checkpoint` | `emufleet_checkpoint` | Checkpoint that is loaded before each test. `@pytest.mark.emufleet_checkpoint("signed-in")` chooses another one for a test |
+| `--emufleet-checkpoint` | `emufleet_checkpoint` | Checkpoint that is loaded before each test. `@pytest.mark.emufleet_checkpoint("signed-in")` chooses another one for a test. The Android emulator sometimes ends during a load, and the plugin then restarts the device |
 | `--emufleet-artifacts` | `emufleet_artifacts` | Folder for the screenshot and the log of each failed test |
 | `--emufleet-headless` | `emufleet_headless` | Start the device without a window |
 

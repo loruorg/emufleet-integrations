@@ -1,6 +1,6 @@
 {
   "name": "appium-emufleet-plugin",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Appium plugin that starts an Android emulator for each session. It creates the session on an EmuFleet device, from a clean checkpoint if you want one, and stops the device at the end.",
   "keywords": [
     "appium",

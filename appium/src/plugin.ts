@@ -22,8 +22,8 @@ export class EmuFleetPlugin extends BasePlugin {
     if (!isActive(before) && !request.keepRunning) this.#started = before.id;
     try {
       this.log.info(`Starting ${before.display_name} in EmuFleet`);
-      const device = await fleet.boot(before.id, { headless: request.headless, timeoutSeconds: request.bootTimeout });
-      if (request.checkpoint) await fleet.loadCheckpoint(device.id, request.checkpoint);
+      let device = await fleet.boot(before.id, { headless: request.headless, timeoutSeconds: request.bootTimeout });
+      if (request.checkpoint) device = await fleet.loadCheckpoint(device.id, request.checkpoint, { headless: request.headless });
       useDevice(caps, device);
       const result = await next();
       if (typeof result === "object" && result !== null && "error" in result && result.error) await this.#stop();

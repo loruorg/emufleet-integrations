@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+Go Back to a Checkpoint restarts the device when the Android emulator ends during the load.
+
 ## 1.0.1
 
 Install an App takes APKM files. It no longer offers AAB files, which EmuFleet cannot install.

@@ -123,7 +123,7 @@ export function registerCommands({ fleet, screens, logs }: Parts): vscode.Dispos
       const names = all.filter((one) => !one.isQuickboot).map((one) => one.name);
       if (names.length === 0) throw new Error(`${device.display_name} has no checkpoints. Save one first.`);
       const name = await vscode.window.showQuickPick(names, { placeHolder: "The state of the device now is lost" });
-      if (name) await progress(`Loading ${name}`, () => app.loadCheckpoint(device.id, name));
+      if (name) await progress(`Loading ${name}`, () => app.loadCheckpoint(device.id, name, { headless: true }));
     }),
   ];
 }

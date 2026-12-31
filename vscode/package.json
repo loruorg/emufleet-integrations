@@ -1,7 +1,7 @@
 {
   "name": "emufleet",
   "displayName": "EmuFleet: Android Emulators",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Create, start and use Android emulators inside VS Code, without Android Studio. Live device screen in an editor tab, app installs, logcat, checkpoints, and an MCP server for agents.",
   "publisher": "emufleet",
   "license": "MIT",

@@ -22,8 +22,10 @@ ADB_SERVER_PORT = 5137
 _DEFAULT_PORT = 47321
 _CALL_TIMEOUT = 300
 _BOOT_POLL = 1.0
-_RECONNECT_POLL = 0.5
-_RECONNECT_TIMEOUT = 60
+_LOAD_TIMEOUT = 120
+_ANSWER_POLL = 0.5
+_ANSWER_TIMEOUT = 15.0
+"""A device answers about a second after a load."""
 _APP_OFF = "EmuFleet is not running, or its local API is off. Open EmuFleet and turn on the local API in Connect."
 _NOT_SET_UP = (
     "EmuFleet has no API token on this computer. Install EmuFleet from https://emufleet.com/download, "
@@ -73,7 +75,9 @@ class EmuFleet:
         """The Android SDK that EmuFleet manages. `adb` is in its `platform-tools` folder."""
         self._prove()
 
-    def _request(self, path: str, body: dict[str, Any] | None = None, *, token: bool = True) -> Any:
+    def _request(
+        self, path: str, body: dict[str, Any] | None = None, *, token: bool = True, timeout: float = _CALL_TIMEOUT
+    ) -> Any:
         request = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}")
         if token:
             request.add_header("Authorization", f"Bearer {self._token}")
@@ -81,10 +85,12 @@ class EmuFleet:
             request.add_header("Content-Type", "application/json")
             request.data = json.dumps(body).encode()
         try:
-            with _opener.open(request, timeout=_CALL_TIMEOUT) as response:
+            with _opener.open(request, timeout=timeout) as response:
                 return json.load(response)
         except urllib.error.HTTPError as error:
             raise self._refusal(error) from None
+        except TimeoutError:
+            raise EmuFleetError("timeout", f"EmuFleet did not answer in {timeout:.0f} seconds.") from None
         except (OSError, ValueError):
             raise EmuFleetError("off", _APP_OFF) from None
 
@@ -173,15 +179,38 @@ class Device:
     def stop(self) -> None:
         self.call("stop_device")
 
-    def load_checkpoint(self, name: str) -> None:
-        """Put the device back to a checkpoint, and wait until it answers again."""
-        self.call("load_snapshot", name=name)
+    def load_checkpoint(self, name: str, *, headless: bool = False) -> None:
+        """Put the device back to a checkpoint, and wait until it answers again.
+
+        The Android emulator sometimes hangs or ends while it loads one. A second load wakes a device that hangs, and a
+        restart brings back one that ended. `headless` is for that restart.
+        """
+        for restart in (False, False, True):
+            if restart:
+                self._restart(headless=headless)
+            if self._load(name):
+                return
+        raise EmuFleetError(
+            "timeout",
+            f"{self.name} does not answer after the checkpoint {name}. Save the checkpoint again in EmuFleet.",
+        )
+
+    def _load(self, name: str) -> bool:
+        """False when the emulator failed. A load that EmuFleet refuses, such as of an unknown checkpoint, raises."""
+        arguments = {"device_id": self.id, "name": name}
+        try:
+            self.fleet._request("/v1/tools/load_snapshot", arguments, timeout=_LOAD_TIMEOUT)
+        except EmuFleetError as error:
+            if error.kind in ("not_running", "timeout"):
+                return False
+            raise
         # adb loses the device for a moment, because the loaded state knows nothing of the connection.
-        deadline = time.monotonic() + _RECONNECT_TIMEOUT
-        while not self._answers():
-            if time.monotonic() > deadline:
-                raise EmuFleetError("timeout", f"{self.name} did not answer after the checkpoint {name} was loaded.")
-            time.sleep(_RECONNECT_POLL)
+        deadline = time.monotonic() + _ANSWER_TIMEOUT
+        while time.monotonic() < deadline:
+            if self._answers():
+                return True
+            time.sleep(_ANSWER_POLL)
+        return False
 
     def _answers(self) -> bool:
         try:
@@ -190,6 +219,15 @@ class Device:
             if error.kind == "off":
                 raise
             return False
+
+    def _restart(self, *, headless: bool) -> None:
+        try:
+            self.stop()
+        except EmuFleetError as error:
+            # An emulator that ended cannot be stopped. The start below is what counts.
+            if error.kind == "off":
+                raise
+        self.boot(headless=headless)
 
     def install(self, path: str | os.PathLike[str], *, grant_permissions: bool = True) -> None:
         """Install an APK, APKS, XAPK or APKM file. A version that is on the device is replaced."""

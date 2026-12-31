@@ -9,8 +9,10 @@ const PROBE_TIMEOUT = 5_000;
 /** The longest call of the API is an app install, which has no limit of its own. */
 const CALL_TIMEOUT = 280_000;
 const BOOT_POLL = 1_000;
-const RECONNECT_POLL = 500;
-const RECONNECT_TIMEOUT = 60_000;
+const LOAD_TIMEOUT = 120_000;
+const ANSWER_POLL = 500;
+/** A device answers about a second after a load. */
+const ANSWER_TIMEOUT = 15_000;
 
 export interface Connection {
   /** EmuFleet's data folder. The default is the one of this user. */
@@ -56,25 +58,25 @@ export class EmuFleet {
   }
 
   /** A request with the token. The caller reads the status. */
-  async post(path: string, body: string, headers: Record<string, string> = {}): Promise<Response> {
+  async post(path: string, body: string, headers: Record<string, string> = {}, timeout = CALL_TIMEOUT): Promise<Response> {
     try {
       return await fetch(`${this.url}${path}`, {
         method: "POST",
         headers: { ...headers, authorization: `Bearer ${this.settings.token}`, "content-type": "application/json" },
         body,
-        signal: AbortSignal.timeout(CALL_TIMEOUT),
+        signal: AbortSignal.timeout(timeout),
       });
     } catch (error) {
       if (error instanceof Error && error.name === "TimeoutError") {
-        throw new EmuFleetError("timeout", `EmuFleet did not answer in ${CALL_TIMEOUT / 1000} seconds.`);
+        throw new EmuFleetError("timeout", `EmuFleet did not answer in ${timeout / 1000} seconds.`);
       }
       throw new EmuFleetError("off", APP_OFF);
     }
   }
 
   /** Runs one tool of the API: https://github.com/loruorg/emufleet/blob/main/docs/api.md */
-  async tool<T = unknown>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-    const response = await this.post(`/v1/tools/${name}`, JSON.stringify(args));
+  async tool<T = unknown>(name: string, args: Record<string, unknown> = {}, timeout = CALL_TIMEOUT): Promise<T> {
+    const response = await this.post(`/v1/tools/${name}`, JSON.stringify(args), {}, timeout);
     const answer = (await response.json()) as T & { error?: { kind: string; message: string } };
     if (!response.ok) {
       const { kind = "failed", message = `EmuFleet answered ${response.status}.` } = answer?.error ?? {};
@@ -111,27 +113,54 @@ export class EmuFleet {
     return device;
   }
 
-  /** Puts a running device back to a checkpoint, and waits until it answers again. */
-  async loadCheckpoint(key: string, name: string): Promise<void> {
-    await this.tool("load_snapshot", { device_id: key, name });
-    // adb loses the device for a moment, because the loaded state knows nothing of the connection.
-    const deadline = Date.now() + RECONNECT_TIMEOUT;
-    while (!(await this.#answers(key))) {
-      if (Date.now() > deadline) {
-        throw new EmuFleetError("timeout", `The device did not answer after the checkpoint ${name} was loaded.`);
-      }
-      await sleep(RECONNECT_POLL);
+  /**
+   * Puts a device back to a checkpoint, and waits until it answers again. The Android emulator sometimes hangs or ends
+   * while it loads one. A second load wakes a device that hangs, and a restart brings back one that ended.
+   */
+  async loadCheckpoint(key: string, name: string, options: { headless?: boolean } = {}): Promise<Device> {
+    const { id, display_name } = await this.device(key);
+    for (const restart of [false, false, true]) {
+      if (restart) await this.#restart(id, options);
+      if (await this.#load(id, name)) return this.device(id);
     }
+    throw new EmuFleetError("timeout", `${display_name} does not answer after the checkpoint ${name}. Save the checkpoint again in EmuFleet.`);
   }
 
-  async #answers(key: string): Promise<boolean> {
+  /** False when the emulator failed. A load that EmuFleet refuses, such as of an unknown checkpoint, throws. */
+  async #load(id: string, name: string): Promise<boolean> {
     try {
-      const { exit_code } = await this.tool<{ exit_code: number }>("shell", { device_id: key, command: "true", timeout_seconds: 5 });
+      await this.tool("load_snapshot", { device_id: id, name }, LOAD_TIMEOUT);
+    } catch (error) {
+      if (error instanceof EmuFleetError && (error.kind === "not_running" || error.kind === "timeout")) return false;
+      throw error;
+    }
+    // adb loses the device for a moment, because the loaded state knows nothing of the connection.
+    const deadline = Date.now() + ANSWER_TIMEOUT;
+    while (Date.now() < deadline) {
+      if (await this.#answers(id)) return true;
+      await sleep(ANSWER_POLL);
+    }
+    return false;
+  }
+
+  async #answers(id: string): Promise<boolean> {
+    try {
+      const { exit_code } = await this.tool<{ exit_code: number }>("shell", { device_id: id, command: "true", timeout_seconds: 5 });
       return exit_code === 0;
     } catch (error) {
       if (error instanceof EmuFleetError && error.kind !== "off") return false;
       throw error;
     }
+  }
+
+  async #restart(id: string, options: { headless?: boolean }): Promise<void> {
+    try {
+      await this.stop(id);
+    } catch (error) {
+      // An emulator that ended cannot be stopped. The start below is what counts.
+      if (!(error instanceof EmuFleetError) || error.kind === "off") throw error;
+    }
+    await this.boot(id, options);
   }
 
   stop(key: string): Promise<Device> {

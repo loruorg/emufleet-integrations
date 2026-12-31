@@ -33,8 +33,25 @@ test("boot does not start a device that runs", async () => {
 
 test("a checkpoint is loaded when the device answers again", async () => {
   await using app = await fakeEmuFleet({ devices: [fakeDevice({ status: "running", port: 5554 })] });
-  await (await EmuFleet.connect(app)).loadCheckpoint("d1", "clean");
-  assert.deepEqual(app.calls.map((c) => c.tool), ["load_snapshot", "shell", "shell"]);
+  const device = await (await EmuFleet.connect(app)).loadCheckpoint("d1", "clean");
+  assert.equal(serial(device), "emulator-5554");
+  assert.deepEqual(app.calls.map((c) => c.tool), ["get_device", "load_snapshot", "shell", "shell", "get_device"]);
+});
+
+test("an emulator that ends during a load is restarted, as it was started", async () => {
+  await using app = await fakeEmuFleet({ devices: [fakeDevice({ status: "running", port: 5554 })], loads: ["crash", "crash"] });
+  const device = await (await EmuFleet.connect(app)).loadCheckpoint("d1", "clean", { headless: true });
+  assert.equal(device.status, "running");
+  const tools = app.calls.map((c) => c.tool);
+  assert.equal(tools.filter((tool) => tool === "load_snapshot").length, 3);
+  assert.ok(tools.indexOf("stop_device") < tools.indexOf("start_device"));
+  assert.deepEqual(app.calls.find((c) => c.tool === "start_device")?.args, { device_id: "d1", headless: true });
+});
+
+test("an unknown checkpoint is an error at once", async () => {
+  await using app = await fakeEmuFleet({ devices: [fakeDevice({ status: "running", port: 5554 })] });
+  await assert.rejects((await EmuFleet.connect(app)).loadCheckpoint("d1", "unknown"), { kind: "not_found" });
+  assert.equal(app.calls.some((c) => c.tool === "stop_device"), false);
 });
 
 test("an error of the API keeps its kind and message", async () => {

@@ -65,7 +65,7 @@ def emufleet_device(emufleet_session_device: Device, request: pytest.FixtureRequ
     marker = request.node.get_closest_marker("emufleet_checkpoint")
     checkpoint = marker.args[0] if marker else _setting(request.config, "checkpoint")
     if checkpoint:
-        emufleet_session_device.load_checkpoint(checkpoint)
+        emufleet_session_device.load_checkpoint(checkpoint, headless=_setting(request.config, "headless"))
     request.node.stash[_used] = emufleet_session_device
     return emufleet_session_device
 
