@@ -18,14 +18,14 @@ appium plugin install --source=npm appium-emufleet-plugin
 appium --use-plugins=emufleet
 ```
 
-3. Name the device in the capabilities of your test:
+3. Name the device in the capabilities of your test, as EmuFleet shows it:
 
 ```json
 {
   "platformName": "Android",
   "appium:automationName": "UiAutomator2",
   "appium:app": "/path/to/app-debug.apk",
-  "emufleet:device": "Pixel 8"
+  "emufleet:device": "Pixel 10"
 }
 ```
 

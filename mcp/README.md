@@ -28,7 +28,7 @@ Claude Code: `claude mcp add emufleet -- npx -y emufleet-mcp`
 
 EmuFleet can also write this entry for you: Connect, then Add to AI clients. It knows 31 clients.
 
-Then ask for something: "Start the Pixel 8, install app-debug.apk, sign in as the test user and show me the screen."
+Then ask for something: "Start the Pixel 10, install app-debug.apk, sign in as the test user and show me the screen."
 
 ## How it works
 

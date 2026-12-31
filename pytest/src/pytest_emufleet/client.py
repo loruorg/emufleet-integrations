@@ -109,7 +109,7 @@ class EmuFleet:
             )
 
     def tool(self, name: str, /, **arguments: Any) -> Any:
-        """Run one tool of the API, for example `tool("battery", device_id="Pixel 8", level=5)`."""
+        """Run one tool of the API, for example `tool("battery", device_id="Pixel 10", level=5)`."""
         return self._request(f"/v1/tools/{name}", arguments)
 
     def devices(self) -> list[Device]:
