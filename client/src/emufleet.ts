@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isAppFile, type ComputerApp } from "./computer-app.ts";
 import { isActive, type Device } from "./device.ts";
 import { EmuFleetError } from "./error.ts";
 import { dataDir, readSettings, type Settings } from "./settings.ts";
@@ -161,6 +162,25 @@ export class EmuFleet {
       if (!(error instanceof EmuFleetError) || error.kind === "off") throw error;
     }
     await this.boot(id, options);
+  }
+
+  /**
+   * Opens an app that runs on this computer, so that adb can connect to it. `key` is the id, the name or the package of an
+   * app in EmuFleet, or the path of an app file, which is added first. EmuFleet keeps the address of an app.
+   */
+  async openForAdb(key: string): Promise<{ app: ComputerApp; address: string; wasOpen: boolean }> {
+    const id = isAppFile(key) ? (await this.tool<{ app: ComputerApp }>("add_computer_app", { paths: [key] })).app.id : key;
+    const before = await this.tool<ComputerApp>("update_computer_app", { app_id: id, adb: true });
+    const wasOpen = before.state === "running";
+    // adb can connect only after a new start.
+    if (wasOpen && before.needsRestart) await this.closeApp(before.id);
+    const app = await this.tool<ComputerApp>("open_computer_app", { app_id: before.id });
+    if (!app.adbAddress) throw new EmuFleetError("failed", `${app.name} has no address for adb. It opens in an emulator, so use emufleet:device.`);
+    return { app, address: app.adbAddress, wasOpen };
+  }
+
+  closeApp(key: string): Promise<unknown> {
+    return this.tool("close_computer_app", { app_id: key });
   }
 
   stop(key: string): Promise<Device> {

@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ComputerApp } from "../src/computer-app.ts";
 import type { Device } from "../src/device.ts";
 
 const TOKEN = "test-token";
@@ -17,6 +18,11 @@ export interface FakeEmuFleet extends AsyncDisposable {
   dataDir: string;
   calls: Call[];
   devices: Device[];
+  apps: ComputerApp[];
+}
+
+export function fakeApp(over: Partial<ComputerApp> = {}): ComputerApp {
+  return { id: "a1", name: "Notes", package: "org.example.notes", state: "stopped", adbAddress: null, needsRestart: false, ...over };
 }
 
 export function fakeDevice(over: Partial<Device> = {}): Device {
@@ -56,14 +62,26 @@ async function text(request: IncomingMessage): Promise<string> {
  * is `booting` for one answer and then `running`. After a checkpoint, adb has no connection for one answer. `loads` says
  * how the next loads of a checkpoint end, when the emulator fails.
  */
-export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string; loads?: "crash"[] } = {}): Promise<FakeEmuFleet> {
+export async function fakeEmuFleet(options: { devices?: Device[]; apps?: ComputerApp[]; proof?: string; loads?: "crash"[] } = {}): Promise<FakeEmuFleet> {
   const devices = options.devices ?? [fakeDevice()];
+  const apps = options.apps ?? [fakeApp()];
   const calls: Call[] = [];
 
   let offline = false;
 
   const run = ({ tool, args }: Call): unknown => {
     if (tool === "list_devices") return devices;
+    if (tool === "add_computer_app") return { app: { ...apps[0] }, outcome: "exists" };
+    if (tool.endsWith("_computer_app")) {
+      const app = apps.find((a) => a.id === args["app_id"] || a.name === args["app_id"]);
+      if (!app) return new Refusal(404, "not_found", "No app has that id or name.");
+      if (tool === "open_computer_app") app.state = "running";
+      if (tool === "close_computer_app") Object.assign(app, { state: "stopped", needsRestart: false });
+      if (tool === "update_computer_app" && !app.adbAddress) {
+        Object.assign(app, { adbAddress: "127.0.0.1:47500", needsRestart: app.state === "running" });
+      }
+      return { ...app };
+    }
     const device = devices.find((d) => d.id === args["device_id"] || d.display_name === args["device_id"]);
     if (!device) return null;
     if (tool === "load_snapshot") {
@@ -119,6 +137,7 @@ export async function fakeEmuFleet(options: { devices?: Device[]; proof?: string
     dataDir,
     calls,
     devices,
+    apps,
     async [Symbol.asyncDispose]() {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));

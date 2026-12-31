@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { dataDir, EmuFleet, serial } from "../src/index.ts";
-import { fakeDevice, fakeEmuFleet } from "./fake.ts";
+import { fakeApp, fakeDevice, fakeEmuFleet } from "./fake.ts";
 
 test("the data folder is the one that the app uses on each system", () => {
   const at = (platform: NodeJS.Platform, env: NodeJS.ProcessEnv = {}): string => dataDir({ platform, env, home: "/home/u" });
@@ -72,4 +72,26 @@ test("the error says what to do when the app is off or not installed", async () 
   writeFileSync(join(empty, "api-token"), "t");
   writeFileSync(join(empty, "config.json"), JSON.stringify({ api: { port: 9 } }));
   await assert.rejects(EmuFleet.connect({ dataDir: empty }), { kind: "off", message: /Open EmuFleet/ });
+});
+
+test("an app opens with an address for adb", async () => {
+  await using app = await fakeEmuFleet();
+  const opened = await (await EmuFleet.connect(app)).openForAdb("Notes");
+  assert.deepEqual([opened.address, opened.wasOpen, opened.app.state], ["127.0.0.1:47500", false, "running"]);
+  assert.deepEqual(app.calls.map((c) => c.tool), ["update_computer_app", "open_computer_app"]);
+  assert.deepEqual(app.calls[0]?.args, { app_id: "Notes", adb: true });
+});
+
+test("an app that was open without adb starts again, and the file of an app is added first", async () => {
+  await using app = await fakeEmuFleet({ apps: [fakeApp({ state: "running" })] });
+  const opened = await (await EmuFleet.connect(app)).openForAdb("/tmp/notes.apk");
+  assert.equal(opened.wasOpen, true);
+  assert.deepEqual(app.calls.map((c) => c.tool), ["add_computer_app", "update_computer_app", "close_computer_app", "open_computer_app"]);
+});
+
+test("an app that is ready for adb stays open", async () => {
+  await using app = await fakeEmuFleet({ apps: [fakeApp({ state: "running", adbAddress: "127.0.0.1:47502" })] });
+  const opened = await (await EmuFleet.connect(app)).openForAdb("a1");
+  assert.equal(opened.address, "127.0.0.1:47502");
+  assert.equal(app.calls.some((c) => c.tool === "close_computer_app"), false);
 });
