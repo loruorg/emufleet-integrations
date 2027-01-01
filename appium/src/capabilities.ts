@@ -32,7 +32,7 @@ const NAMES = ["app", "phone", "country", "route", ...GROUPS, "keepRunning"];
 const GONE: Record<string, string> = {
   device: `Use ${PREFIX}app with the name of an app or the path of an APK, and ${PREFIX}phone for the phone that it runs on.`,
   checkpoint: `Use ${PREFIX}phone with a model, such as google-pixel-8, for a session that begins with a new phone.`,
-  headless: "An app opens in a window of its own. On a machine without a screen, start Appium below xvfb-run.",
+  headless: "An app opens in a window of its own. On a machine without a screen, start EmuFleet below xvfb-run.",
   bootTimeout: "An app opens in seconds. Take the capability out.",
 };
 
