@@ -104,9 +104,12 @@ export function useApp(caps: W3CCapabilities, address: string): void {
   always["appium:udid"] = address;
 }
 
-/** The port of the adb server that the session names. */
-export function adbPort(caps: W3CCapabilities): number | null {
+/** The driver asks the adb server at this port, whatever `ANDROID_ADB_SERVER_PORT` says. */
+const DEFAULT_ADB_PORT = 5037;
+
+/** The port of the adb server that the driver uses. */
+export function adbPort(caps: W3CCapabilities): number {
   const sets = [caps.alwaysMatch ?? {}, ...(caps.firstMatch ?? [])];
   const port = sets.map((set) => set["appium:adbPort"]).find((value) => value !== undefined);
-  return typeof port === "number" ? port : null;
+  return typeof port === "number" ? port : DEFAULT_ADB_PORT;
 }

@@ -1,4 +1,4 @@
-# The packages against the real EmuFleet app and a real Android device.
+# The packages against the real EmuFleet and a real Android app.
 name: Real app
 on:
   push:
@@ -14,11 +14,14 @@ jobs:
   test:
     name: ${{ matrix.target }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         target: [pytest, appium-3, appium-4, vscode, mcp]
+    env:
+      APP: ${{ github.workspace }}/pricegrab.apk
+      OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -26,28 +29,26 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - uses: loruorg/setup-emufleet@v1
-        id: android
+      - run: |
+          mkdir -p "$OUT"
+          curl -fsSL --retry 2 -o "$APP" https://f-droid.org/repo/com.mablanco.pricegrab_18.apk
+          echo "c4943fd8ab803d90f5a34a0665769cae70ca2695e87a34cc6ef7974813c28c75  $APP" | sha256sum -c
+      # The packages make their phones and open the app themselves.
+      - uses: loruorg/setup-emufleet@v2
         with:
           accept-android-licenses: true
-      - run: echo "DEVICE=${{ steps.android.outputs.device }}" >> "$GITHUB_ENV"
-      # The packages must start the device themselves.
-      - if: matrix.target != 'pytest'
-        run: emufleet call stop_device "$(jq -nc --arg id "$DEVICE" '{device_id:$id}')"
-      - if: matrix.target == 'vscode'
-        run: sudo apt-get install -yqq imagemagick > /dev/null
 
       - if: matrix.target == 'pytest'
         uses: astral-sh/setup-uv@v7
       - if: matrix.target == 'pytest'
         working-directory: pytest
-        run: uv run pytest live -v --emufleet-device "$DEVICE" --emufleet-headless --emufleet-artifacts "$GITHUB_WORKSPACE/out"
+        run: |
+          uv run pytest live -v --emufleet-app "$APP" --emufleet-artifacts "$OUT"
+          uv run pytest live -v --emufleet-app "$APP" --emufleet-phone xiaomi-14 --emufleet-fresh-phones
 
       - if: startsWith(matrix.target, 'appium')
-        name: Appium session with the SDK of EmuFleet only
+        name: Appium sessions
         run: |
-          # The plugin must find the device without the variables of the action.
-          unset ANDROID_HOME ANDROID_SDK_ROOT JAVA_HOME ANDROID_ADB_SERVER_PORT ANDROID_SERIAL
           version=${TARGET#appium-}
           npm pack -w appium-emufleet-plugin --pack-destination "$RUNNER_TEMP"
           npm install --prefix "$RUNNER_TEMP/server" "appium@$version"
@@ -55,31 +56,38 @@ jobs:
           export APPIUM_HOME="$RUNNER_TEMP/appium-home"
           "$appium" driver install "uiautomator2$([ "$version" = 3 ] && echo '@8' || true)"
           "$appium" plugin install --source=git --package=appium-emufleet-plugin "$(echo "$RUNNER_TEMP"/appium-emufleet-plugin-*.tgz)"
-          "$appium" server --use-plugins=emufleet > appium.log 2>&1 &
+          "$appium" server --use-plugins=emufleet > "$OUT/appium.log" 2>&1 &
           for _ in $(seq 30); do curl -fs http://127.0.0.1:4723/status && break; sleep 1; done
-          node appium/test/live/session.mjs "$DEVICE"
+          node appium/test/live/app.mjs "$APP" PriceGrab Price
         env:
           TARGET: ${{ matrix.target }}
 
       - if: matrix.target == 'vscode'
+        name: VS Code with the packaged extension
         run: |
-          mkdir -p out
+          sudo apt-get install -yqq openbox scrot xdotool > /dev/null
+          openbox &
           npm run package -w emufleet
-          unset ANDROID_ADB_SERVER_PORT ANDROID_SERIAL
-          SHOTS="$GITHUB_WORKSPACE/out" EMUFLEET_TEST_DEVICE="$DEVICE" xvfb-run -a -s "-screen 0 1440x900x24" npm run test:editor -w emufleet
+          SHOTS="$OUT" EMUFLEET_TEST_APP="$APP" npm run test:editor -w emufleet
 
       - if: matrix.target == 'mcp'
+        name: An app through the MCP server
         run: |
           npm run build -w emufleet-mcp
-          call() { echo "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | node mcp/dist/cli.js; }
-          call start_device "{\"device_id\":\"$DEVICE\",\"headless\":true}"
-          call wait_for_boot "{\"device_id\":\"$DEVICE\",\"timeout_seconds\":270}" | tee boot.json
-          grep -q '\\"status\\":\\"running\\"' boot.json
-          npm run tools -w emufleet-mcp && mkdir -p out && cp mcp/src/standby.json out/ && git diff --stat
+          call() {
+            jq -nc --arg name "$1" --argjson arguments "$2" '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $name, arguments: $arguments}}' |
+              node mcp/dist/cli.js | jq -e '.result | select(.isError | not) | .content[0].text | fromjson'
+          }
+          phone=$(call create_phone '{"model_id":"samsung-galaxy-s24","country":"DE"}' | jq -r .id)
+          app=$(call add_computer_app "$(jq -nc --arg path "$APP" --arg phone "$phone" '{paths: [$path], phone_id: $phone}')" | jq -r .app.id)
+          call open_computer_app "{\"app_id\":\"$app\"}" | jq -e '.state == "running"'
+          call control_computer_app "{\"app_id\":\"$app\",\"action\":\"wait_for\",\"arguments\":{\"selector\":\"class=EditText\"}}"
+          call update_phone "{\"phone_id\":\"$phone\",\"device\":{\"battery\":{\"percent\":5}}}" | jq -e '.device.battery.percent == 5'
+          npm run tools -w emufleet-mcp && cp mcp/src/standby.json "$OUT" && git diff --stat
 
       - if: failure()
-        run: tail -n 60 appium.log ~/.local/share/com.emufleet.desktop/logs/*.log 2>/dev/null || true
-      - if: always() && !startsWith(matrix.target, 'appium')
+        run: tail -n 60 "$OUT/appium.log" ~/.local/share/com.emufleet.desktop/logs/*.log 2>/dev/null || true
+      - if: always()
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.target }}

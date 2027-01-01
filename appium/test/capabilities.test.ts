@@ -24,6 +24,7 @@ test("the driver gets the address of the app and none of our capabilities", () =
     keepRunning: false,
   });
   assert.equal(adbPort(caps), 5040);
+  assert.equal(adbPort({}), 5037);
   useApp(caps, "127.0.0.1:47500");
   assert.deepEqual(caps, {
     alwaysMatch: { platformName: "Android", "appium:udid": "127.0.0.1:47500" },

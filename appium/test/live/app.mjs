@@ -17,10 +17,9 @@ async function call(method, path, body) {
   return value;
 }
 
-const start = (extra) =>
-  call("POST", "/session", {
-    capabilities: { alwaysMatch: { platformName: "Android", "appium:automationName": "UiAutomator2", ...extra }, firstMatch: [{}] },
-  });
+const port = process.env.ANDROID_ADB_SERVER_PORT;
+const common = { platformName: "Android", "appium:automationName": "UiAutomator2", ...(port && { "appium:adbPort": Number(port) }) };
+const start = (extra) => call("POST", "/session", { capabilities: { alwaysMatch: { ...common, ...extra }, firstMatch: [{}] } });
 const run = (program, ...args) => execFileSync(program, args, { encoding: "utf8" });
 const emufleet = (tool, args = {}) => JSON.parse(run("emufleet", "call", tool, JSON.stringify(args)));
 const phones = () => emufleet("list_phones").phones;

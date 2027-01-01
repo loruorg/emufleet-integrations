@@ -1,52 +1,41 @@
 /**
- * Runs suite.cjs in a real VS Code with the packaged extension. EmuFleet must run on this computer with
- * its API on, and with a device named as `EMUFLEET_TEST_DEVICE`. `SHOTS` is a folder for pictures of the
- * window (Linux with ImageMagick).
+ * Runs suite.cjs in a real VS Code with the packaged extension, on Linux with xdotool. EmuFleet must run on this computer
+ * with its API on. `EMUFLEET_TEST_APP` is the APK of PriceGrab from F-Droid. `SHOTS` is a folder for pictures of the
+ * screen (with scrot).
  */
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runTests } from "@vscode/test-electron";
 
 /** Something to see in the pictures. */
-const MAIN = `import 'package:flutter/material.dart';
+const MAIN = `package com.mablanco.pricegrab.ui
 
-void main() => runApp(const App());
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 
-class App extends StatelessWidget {
-  const App({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Trail Log',
-      theme: ThemeData(colorSchemeSeed: Colors.teal),
-      home: const TripList(),
-    );
-  }
-}
-
-class TripList extends StatefulWidget {
-  const TripList({super.key});
-
-  @override
-  State<TripList> createState() => _TripListState();
-}
-
-class _TripListState extends State<TripList> {
-  final _trips = <String>['Lake loop', 'North ridge'];
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Trips')),
-      body: ListView(
-        children: [for (final trip in _trips) ListTile(title: Text(trip))],
-      ),
-    );
-  }
+@Composable
+fun Offer(name: String, onChange: (Double?) -> Unit) {
+    var price by rememberSaveable { mutableStateOf("") }
+    Column {
+        Text(name)
+        OutlinedTextField(
+            value = price,
+            onValueChange = {
+                price = it
+                onChange(it.toDoubleOrNull())
+            },
+            label = { Text("Price") },
+        )
+    }
 }
 `;
 
@@ -54,9 +43,13 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const [vsix] = (await readdir(`${root}build`)).filter((file) => file.endsWith(".vsix"));
 const folder = await mkdtemp(join(tmpdir(), "emufleet-vscode-"));
 execFileSync("unzip", ["-q", `${root}build/${vsix}`, "-d", folder]);
-const work = join(folder, "my-app");
-await mkdir(join(work, "lib"), { recursive: true });
-await writeFile(join(work, "lib/main.dart"), MAIN);
+const work = join(folder, "pricegrab");
+const output = join(work, "app/build/outputs/apk/debug");
+const source = join(work, "app/src/main/java/com/mablanco/pricegrab/ui");
+await mkdir(output, { recursive: true });
+await mkdir(source, { recursive: true });
+await writeFile(join(source, "Offer.kt"), MAIN);
+await copyFile(process.env.EMUFLEET_TEST_APP, join(output, "app-debug.apk"));
 await mkdir(join(folder, "user/User"), { recursive: true });
 await writeFile(
   join(folder, "user/User/settings.json"),
@@ -67,6 +60,7 @@ await writeFile(
     "chat.commandCenter.enabled": false,
     "workbench.secondarySideBar.defaultVisibility": "hidden",
     "workbench.colorTheme": process.env.THEME ?? "Default Dark Modern",
+    "files.simpleDialog.enable": true,
     "telemetry.telemetryLevel": "off",
     "update.mode": "none",
   }),
@@ -76,8 +70,8 @@ try {
     version: process.env.VSCODE_VERSION ?? "stable",
     extensionDevelopmentPath: `${folder}/extension`,
     extensionTestsPath: `${root}test/editor/suite.cjs`,
-    extensionTestsEnv: { WORK: work, SHOTS: process.env.SHOTS, EMUFLEET_TEST_DEVICE: process.env.EMUFLEET_TEST_DEVICE ?? "Pixel 8" },
-    launchArgs: [work, `--user-data-dir=${folder}/user`, "--disable-gpu", "--no-sandbox"],
+    extensionTestsEnv: { WORK: work, SOURCE: join(source, "Offer.kt"), APK: join(output, "app-debug.apk"), SHOTS: process.env.SHOTS },
+    launchArgs: [work, `--user-data-dir=${folder}/user`, "--disable-gpu", "--no-sandbox", "--password-store=basic"],
   });
 } finally {
   await rm(folder, { recursive: true, force: true });

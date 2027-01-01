@@ -17,16 +17,14 @@ export function findAdb(env: NodeJS.ProcessEnv = process.env): string {
   throw new EmuFleetError("not_set_up", `There is no adb in ${sdk}. ${help}`);
 }
 
-const onPort = (port: number | null): string[] => (port === null ? [] : ["-P", String(port)]);
-
 /** adb says in words that it did not connect, and still ends without an error. */
-export async function connect(adb: string, address: string, port: number | null): Promise<void> {
-  const { stdout } = await run(adb, [...onPort(port), "connect", address], { timeout: TIMEOUT });
+export async function connect(adb: string, address: string, port: number): Promise<void> {
+  const { stdout } = await run(adb, ["-P", String(port), "connect", address], { timeout: TIMEOUT });
   if (!/^(already )?connected to/m.test(stdout)) {
     throw new EmuFleetError("failed", `adb could not connect to ${address}: ${stdout.trim()}`);
   }
 }
 
-export async function disconnect(adb: string, address: string, port: number | null): Promise<void> {
-  await run(adb, [...onPort(port), "disconnect", address], { timeout: TIMEOUT });
+export async function disconnect(adb: string, address: string, port: number): Promise<void> {
+  await run(adb, ["-P", String(port), "disconnect", address], { timeout: TIMEOUT });
 }

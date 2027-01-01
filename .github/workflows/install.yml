@@ -51,4 +51,4 @@ jobs:
       - name: The packed server answers without the app
         run: |
           echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' |
-            "$RUNNER_TEMP/client/node_modules/.bin/emufleet-mcp" | grep -q '"start_device"'
+            "$RUNNER_TEMP/client/node_modules/.bin/emufleet-mcp" | grep -q '"open_computer_app"'

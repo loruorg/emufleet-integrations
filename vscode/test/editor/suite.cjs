@@ -1,87 +1,129 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
 const { join } = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const vscode = require("vscode");
 
-const { SHOTS, EMUFLEET_TEST_DEVICE: name } = process.env;
-const run = (command, ...args) => vscode.commands.executeCommand(command, ...args);
+const { APK, SHOTS, SOURCE, WORK } = process.env;
+const run = (command, ...args) => vscode.commands.executeCommand(`emufleet.${command}`, ...args);
 
-async function until(what, check, seconds = 200) {
+async function until(what, check, seconds = 20) {
   console.log(`Waiting for ${what}`);
   const end = Date.now() + seconds * 1000;
   for (;;) {
     const value = await check();
     if (value) return value;
     assert.ok(Date.now() < end, `not in ${seconds} s: ${what}`);
-    await sleep(500);
+    await sleep(200);
   }
 }
 
 async function shot(file) {
   if (!SHOTS) return;
-  await sleep(3000);
-  execFileSync("import", ["-window", "root", join(SHOTS, `${file}.png`)]);
+  await sleep(1500);
+  execFileSync("scrot", ["--overwrite", join(SHOTS, `${file}.png`)]);
 }
 
-/** A call to the app without the extension, to see what the extension did. */
+/** Answers the questions of a command, as a person does with the keyboard. */
+async function answer(...keys) {
+  // An app that opens takes the keyboard.
+  execFileSync("xdotool", ["search", "--name", "Visual Studio Code", "windowactivate", "--sync"]);
+  for (const key of keys) {
+    await sleep(700);
+    if (key.startsWith("key:")) execFileSync("xdotool", ["key", key.slice(4)]);
+    else execFileSync("xdotool", ["type", "--delay", "20", key]);
+  }
+}
+
+/** A call to EmuFleet without the extension, to see what the extension did. */
 async function tool(tool, args = {}) {
   const data = process.env.EMUFLEET_DATA_DIR ?? join(process.env.HOME, ".local/share/emufleet");
   const { api } = JSON.parse(readFileSync(join(data, "config.json"), "utf8"));
-  const response = await fetch(`http://127.0.0.1:${api.port}/v1/tools/${tool}`, {
+  const response = await fetch(`http://127.0.0.1:${api?.port ?? 47321}/v1/tools/${tool}`, {
     method: "POST",
     headers: { authorization: `Bearer ${readFileSync(join(data, "api-token"), "utf8").trim()}` },
     body: JSON.stringify(args),
   });
-  return response.json();
+  const body = await response.json();
+  assert.ok(response.ok, JSON.stringify(body));
+  return body;
 }
-const device = () => tool("get_device", { device_id: name });
-const tabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs.map((tab) => tab.label));
+const phones = async () => (await tool("list_phones")).phones;
 
 exports.run = async () => {
-  const extension = vscode.extensions.getExtension("emufleet.emufleet");
-  await extension.activate();
-  await run("emufleet.devices.focus");
-  await run("vscode.open", vscode.Uri.file(join(process.env.WORK, "lib/main.dart")));
-  await run("emufleet.devices.focus");
-  await shot("list");
+  const before = await phones();
+  const pixel = await tool("create_phone", { model_id: "google-pixel-8", name: "Checkout test", country: "DE" });
+  const now = async () => (await phones()).find(({ id }) => id === pixel.id);
+  const values = async () => (await tool("get_phone", { phone_id: pixel.id, groups: ["battery", "place", "network"] })).device;
+  try {
+    await vscode.extensions.getExtension("emufleet.emufleet").activate();
+    await vscode.commands.executeCommand("vscode.open", vscode.Uri.file(SOURCE));
+    await vscode.commands.executeCommand("emufleet.phones.focus");
 
-  // Start: the device boots and its live screen opens.
-  if ((await device()).status !== "stopped") await tool("stop_device", { device_id: name });
-  await until("the device is off", async () => (await device()).status === "stopped");
-  const starting = run("emufleet.start", await device());
-  await until("a boot", async () => (await device()).status === "booting", 30);
-  await shot("booting");
-  await starting;
-  assert.equal((await device()).status, "running");
-  await until("the screen tab", () => tabs().includes(name), 10);
-  await tool("launch_app", { device_id: name, package: "com.android.settings" });
-  // A new device draws its first app slowly.
-  if (SHOTS) await sleep(20_000);
-  await shot("screen");
+    // The file of the explorer, and the phone with the keyboard.
+    const opening = run("openFile", vscode.Uri.file(APK));
+    await shot("phone");
+    await answer("Checkout", "key:Return");
+    await opening;
+    const app = (await now()).apps[0];
+    assert.equal(app.state, "running");
 
-  await run("emufleet.showLog", await device());
-  await shot("log");
+    await run("showLog", { app });
+    const log = () => vscode.workspace.textDocuments.find(({ uri }) => uri.scheme === "output" && uri.path.includes(app.name));
+    await until("the log", () => log()?.getText().includes("["));
+    await shot("log");
+    const lines = log().getText().split("\n");
+    await sleep(2500);
+    const later = log().getText().split("\n");
+    assert.deepEqual(later.slice(0, lines.length - 1), lines.slice(0, -1), "a line is there twice");
 
-  // The terminal setting: adb in a new terminal finds the device.
-  await vscode.workspace.getConfiguration().update("emufleet.terminal.useDevices", true, vscode.ConfigurationTarget.Global);
-  const terminal = vscode.window.createTerminal("adb");
-  terminal.show();
-  const found = vscode.Uri.file(join(process.env.WORK, "adb.txt"));
-  await sleep(2000);
-  terminal.sendText(`adb devices > "${found.fsPath}"; adb devices`);
-  const text = await until(
-    "adb devices",
-    async () => {
-      const bytes = await vscode.workspace.fs.readFile(found).then((b) => b, () => null);
-      return bytes && Buffer.from(bytes).toString().includes("emulator-") ? Buffer.from(bytes).toString() : null;
-    },
-    30,
-  );
-  assert.match(text, /emulator-\d+\tdevice/);
-  await shot("terminal");
+    const battery = run("changePhone", { phone: await now() });
+    await shot("values");
+    await answer("Battery", "key:Return", "key:ctrl+a", "5", "key:Return", "Charging", "key:Return");
+    await battery;
+    assert.deepEqual([(await values()).battery.percent, (await values()).battery.status], [5, "charging"]);
+    const place = run("changePhone", { phone: await now() });
+    await answer("Place", "key:Return", "key:ctrl+a", "48.8584, 2.2945", "key:Return");
+    await place;
+    assert.equal((await values()).place.latitude, 48.8584);
+    const network = run("changePhone", { phone: await now() });
+    await answer("Network", "key:Return", "Offline", "key:Return");
+    await network;
+    assert.equal((await values()).network.kind, "none");
+    const country = run("changePhone", { phone: await now() });
+    await answer("Country", "key:Return", "France", "key:Return");
+    await country;
+    assert.equal((await now()).country, "FR");
+    const internet = run("changePhone", { phone: await now() });
+    await answer("Internet", "key:Return", "key:Return");
+    await internet;
+    assert.deepEqual((await now()).route, { kind: "computer" });
 
-  await run("emufleet.stop", await device());
-  await until("the device is off", async () => (await device()).status === "stopped");
+    const picture = run("screenshot", { app });
+    await answer("key:Return");
+    await picture;
+    assert.equal(readdirSync(WORK).filter((file) => file.endsWith(".png")).length, 1);
+    await shot("screenshot");
+
+    // The same build again, chosen from the workspace, while the app is open.
+    const again = run("openFile", { phone: await now() });
+    await answer("app-debug", "key:Return");
+    await again;
+    assert.equal((await now()).apps.length, 1);
+
+    await run("close", { app });
+    assert.equal((await now()).apps[0].state, "stopped");
+    await run("open", { app });
+    assert.equal((await now()).apps[0].state, "running");
+
+    const making = run("newPhone");
+    await answer("Galaxy S24 Ultra", "key:Return");
+    await making;
+    const made = (await phones()).filter(({ id }) => ![pixel, ...before].some((phone) => phone.id === id));
+    assert.deepEqual(made.map(({ model_id }) => model_id), ["samsung-galaxy-s24-ultra"]);
+    await tool("remove_phone", { phone_id: made[0].id });
+  } finally {
+    await tool("remove_phone", { phone_id: pixel.id });
+  }
 };
