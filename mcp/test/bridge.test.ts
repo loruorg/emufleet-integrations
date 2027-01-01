@@ -18,12 +18,12 @@ test("without the app, the client still gets the handshake and all tools", async
   const start = (await answer(call("initialize", { protocolVersion: "2025-03-26" }), noApp)) as { result: Record<string, unknown> };
   assert.equal(start.result["protocolVersion"], "2025-03-26");
   const list = (await answer(call("tools/list"), noApp)) as { result: { tools: { name: string }[] } };
-  assert.ok(list.result.tools.some((tool) => tool.name === "start_device"));
+  assert.ok(list.result.tools.some((tool) => tool.name === "open_computer_app"));
   assert.equal(await answer({ jsonrpc: "2.0", method: "notifications/initialized" }, noApp), null);
 });
 
 test("without the app, a tool call says what to do", async () => {
-  const reply = (await answer(call("tools/call", { name: "list_devices" }), noApp)) as {
+  const reply = (await answer(call("tools/call", { name: "list_phones" }), noApp)) as {
     result: { isError: boolean; content: { text: string }[] };
   };
   assert.equal(reply.result.isError, true);

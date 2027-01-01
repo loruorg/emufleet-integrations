@@ -4,8 +4,9 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ComputerApp } from "../src/computer-app.ts";
-import type { Device } from "../src/device.ts";
+import standby from "../../mcp/src/standby.json" with { type: "json" };
+import type { App } from "../src/app.ts";
+import type { Phone, Values } from "../src/phone.ts";
 
 const TOKEN = "test-token";
 
@@ -14,41 +15,63 @@ export interface Call {
   args: Record<string, unknown>;
 }
 
+export interface FakePhone extends Omit<Phone, "apps"> {
+  device: Values;
+  changed: string[];
+}
+
 export interface FakeEmuFleet extends AsyncDisposable {
   dataDir: string;
   calls: Call[];
-  devices: Device[];
-  apps: ComputerApp[];
+  phones: FakePhone[];
+  apps: App[];
+  /** The names of the tools that were called. */
+  tools(): string[];
 }
 
-export function fakeApp(over: Partial<ComputerApp> = {}): ComputerApp {
-  return { id: "a1", name: "Notes", package: "org.example.notes", state: "stopped", adbAddress: null, needsRestart: false, ...over };
+export function fakeApp(over: Partial<App> = {}): App {
+  return { id: "a1", phoneId: "p1", name: "Notes", package: "org.example.notes", version: "1.0", state: "stopped", adbAddress: null, needsRestart: false, ...over };
 }
 
-export function fakeDevice(over: Partial<Device> = {}): Device {
+export function fakePhone(over: Partial<FakePhone> = {}): FakePhone {
   return {
-    id: "d1",
-    display_name: "Pixel 8",
-    api_level: 36,
-    abi: "x86_64",
-    tag: "google_apis",
-    status: "stopped",
-    port: 0,
-    error_message: null,
+    id: "p1",
+    name: "Test",
+    model_id: "google-pixel-8",
+    country: "DE",
+    route: { kind: "computer" },
+    device: { battery: { percent: 80, status: "discharging" }, place: { latitude: 52.5, longitude: 13.4 }, network: { kind: "wifi" } },
+    changed: [],
     ...over,
   };
 }
 
-class Refusal {
+const MODELS = [
+  { id: "google-pixel-8", maker: "Google", name: "Pixel 8", year: 2023, kind: "phone" },
+  { id: "google-pixel-8-pro", maker: "Google", name: "Pixel 8 Pro", year: 2023, kind: "phone" },
+  { id: "samsung-galaxy-s24", maker: "Samsung", name: "Galaxy S24", year: 2024, kind: "phone" },
+];
+const ROUTES = { proxies: [{ id: "r1", name: "Berlin", protocol: "socks5" }], vpns: [{ id: "r2", name: "Office", protocol: "wireguard" }] };
+
+class Refusal extends Error {
   readonly status: number;
   readonly kind: string;
-  readonly message: string;
 
   constructor(status: number, kind: string, message: string) {
+    super(message);
     this.status = status;
     this.kind = kind;
-    this.message = message;
   }
+}
+
+/** As the app: it has only its own tools, and refuses an argument that a tool does not have. */
+function check({ tool, args }: Call): void {
+  const known = standby.tools.find(({ name }) => name === tool);
+  if (!known) throw new Refusal(404, "not_found", `Unknown tool: ${tool}`);
+  const { properties, required } = known.inputSchema;
+  const extra = Object.keys(args).find((name) => !(name in properties));
+  const missing = (required as string[]).find((name) => !(name in args));
+  if (extra ?? missing) throw new Refusal(400, "invalid_argument", `Invalid arguments for ${tool}: ${extra ?? missing}`);
 }
 
 async function text(request: IncomingMessage): Promise<string> {
@@ -57,51 +80,81 @@ async function text(request: IncomingMessage): Promise<string> {
   return body;
 }
 
-/**
- * An HTTP server that answers as the app does for the calls that the packages make. A started device
- * is `booting` for one answer and then `running`. After a checkpoint, adb has no connection for one answer. `loads` says
- * how the next loads of a checkpoint end, when the emulator fails.
- */
-export async function fakeEmuFleet(options: { devices?: Device[]; apps?: ComputerApp[]; proof?: string; loads?: "crash"[] } = {}): Promise<FakeEmuFleet> {
-  const devices = options.devices ?? [fakeDevice()];
+/** An HTTP server that answers as the app does for the calls that the packages make. */
+export async function fakeEmuFleet(options: { phones?: FakePhone[]; apps?: App[]; proof?: string } = {}): Promise<FakeEmuFleet> {
+  const phones = options.phones ?? [fakePhone()];
   const apps = options.apps ?? [fakeApp()];
   const calls: Call[] = [];
 
-  let offline = false;
+  const phoneOf = (key: unknown): FakePhone => {
+    const phone = phones.find(({ id, name }) => id === key || name === key);
+    if (!phone) throw new Refusal(404, "not_found", `No phone has the id or name "${String(key)}". Call list_phones.`);
+    return phone;
+  };
+  const appOf = (key: unknown): App => {
+    const app = apps.find(({ id, name }) => id === key || name === key);
+    if (!app) throw new Refusal(404, "not_found", `No app on this computer has the id or name "${String(key)}". Call list_computer_apps.`);
+    return app;
+  };
+  const put = (app: App, phoneId: string): App => {
+    const there = apps.find((one) => one.package === app.package && one.phoneId === phoneId);
+    if (there) return there;
+    const copy = fakeApp({ ...app, id: `a${apps.length + 1}`, phoneId, state: "stopped", adbAddress: null });
+    apps.push(copy);
+    return copy;
+  };
+  const short = (phone: FakePhone): object => {
+    const copy: Partial<FakePhone> = { ...phone };
+    delete copy.device;
+    return copy;
+  };
+  const some = (phone: FakePhone, groups: string[]): object => ({
+    ...short(phone),
+    device: Object.fromEntries(groups.map((group) => [group, phone.device[group]])),
+  });
 
-  const run = ({ tool, args }: Call): unknown => {
-    if (tool === "list_devices") return devices;
-    if (tool === "add_computer_app") return { app: { ...apps[0] }, outcome: "exists" };
-    if (tool.endsWith("_computer_app")) {
-      const app = apps.find((a) => a.id === args["app_id"] || a.name === args["app_id"]);
-      if (!app) return new Refusal(404, "not_found", "No app has that id or name.");
-      if (tool === "open_computer_app") app.state = "running";
-      if (tool === "close_computer_app") Object.assign(app, { state: "stopped", needsRestart: false });
-      if (tool === "update_computer_app" && !app.adbAddress) {
-        Object.assign(app, { adbAddress: "127.0.0.1:47500", needsRestart: app.state === "running" });
+  const tools: Record<string, (args: Record<string, unknown>) => unknown> = {
+    list_computer_apps: () => ({ ready: true, setup: { state: "idle" }, apps }),
+    add_computer_app: ({ phone_id }) => ({ app: put(fakeApp(), phone_id === undefined ? "p1" : phoneOf(phone_id).id), outcome: "exists" }),
+    duplicate_computer_app: ({ app_id, phone_id }) => put(appOf(app_id), phoneOf(phone_id).id),
+    update_computer_app: ({ app_id }) => {
+      const app = appOf(app_id);
+      const address = `127.0.0.1:${47500 + apps.indexOf(app)}`;
+      if (!app.adbAddress) Object.assign(app, { adbAddress: address, needsRestart: app.state === "running" });
+      return app;
+    },
+    open_computer_app: ({ app_id }) => Object.assign(appOf(app_id), { state: "running" }),
+    close_computer_app: ({ app_id }) => {
+      Object.assign(appOf(app_id), { state: "stopped", needsRestart: false });
+      return { app_id, closed: true };
+    },
+    list_phones: () => ({
+      phones: phones.map((phone) => ({ ...short(phone), apps: apps.filter(({ phoneId }) => phoneId === phone.id) })),
+    }),
+    list_phone_models: () => ({ models: MODELS }),
+    list_routes: () => ROUTES,
+    get_phone: ({ phone_id, groups }) => some(phoneOf(phone_id), groups as string[]),
+    create_phone: ({ model_id, name, country = "US" }) => {
+      const phone = fakePhone({ id: `p${phones.length + 1}`, model_id: String(model_id), name: String(name), country: String(country) });
+      phones.push(phone);
+      return short(phone);
+    },
+    update_phone: ({ phone_id, device = {}, route_id }) => {
+      const phone = phoneOf(phone_id);
+      if (typeof route_id === "string") phone.route = { kind: "route", routeId: route_id };
+      for (const [group, change] of Object.entries(device as Values)) {
+        phone.changed = phone.changed.filter((path) => change !== null || !path.startsWith(`${group}.`));
+        phone.device[group] = change === null ? fakePhone().device[group] : { ...(phone.device[group] as object), ...(change as object) };
+        for (const name of Object.keys(change ?? {})) phone.changed = [...new Set([...phone.changed, `${group}.${name}`])];
       }
-      return { ...app };
-    }
-    const device = devices.find((d) => d.id === args["device_id"] || d.display_name === args["device_id"]);
-    if (!device) return null;
-    if (tool === "load_snapshot") {
-      if (options.loads?.shift() === "crash") return new Refusal(409, "not_running", "The emulator is not running.");
-      if (args["name"] === "unknown") return new Refusal(404, "not_found", "There is no checkpoint with that name.");
-      offline = true;
-    }
-    if (tool === "shell") {
-      const answer = offline ? { exit_code: 1, stdout: "", stderr: "adb: device offline" } : { exit_code: 0, stdout: "", stderr: "" };
-      offline = false;
-      return answer;
-    }
-    if (tool === "start_device") Object.assign(device, { status: "booting", port: 5554 });
-    else if (tool === "stop_device") Object.assign(device, { status: "stopped", port: 0 });
-    else if (tool === "get_device" && device.status === "booting") {
-      const now = { ...device };
-      device.status = "running";
-      return now;
-    }
-    return { ...device };
+      return some(phone, Object.keys(device as Values));
+    },
+    remove_phone: ({ phone_id }) => {
+      const phone = phoneOf(phone_id);
+      phones.splice(phones.indexOf(phone), 1);
+      for (const app of apps.filter(({ phoneId }) => phoneId === phone.id)) apps.splice(apps.indexOf(app), 1);
+      return { phone_id, removed: true };
+    },
   };
 
   const server = createServer(async (request, response) => {
@@ -120,24 +173,28 @@ export async function fakeEmuFleet(options: { devices?: Device[]; apps?: Compute
     if (url.pathname === "/mcp") return reply(200, { jsonrpc: "2.0", id: body["id"], result: { method: body["method"] } });
     const call = { tool: url.pathname.replace("/v1/tools/", ""), args: body };
     calls.push(call);
-    const answer = run(call);
-    if (answer instanceof Refusal) {
-      return reply(answer.status, { error: { kind: answer.kind, message: answer.message } });
+    try {
+      check(call);
+      const answer = tools[call.tool];
+      if (!answer) throw new Error(`The stand-in has no answer for ${call.tool}.`);
+      return reply(200, answer(call.args));
+    } catch (error) {
+      const { status, kind, message } = error instanceof Refusal ? error : new Refusal(500, "failed", String(error));
+      return reply(status, { error: { kind, message } });
     }
-    if (answer === null) return reply(404, { error: { kind: "not_found", message: "No device has that id or name." } });
-    return reply(200, answer);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 
   const dataDir = mkdtempSync(join(tmpdir(), "emufleet-fake-"));
   const { port } = server.address() as AddressInfo;
   writeFileSync(join(dataDir, "api-token"), `${TOKEN}\n`);
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ sdk_path: null, api: { enabled: true, port } }));
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ api: { enabled: true, port } }));
   return {
     dataDir,
     calls,
-    devices,
+    phones,
     apps,
+    tools: () => calls.map(({ tool }) => tool),
     async [Symbol.asyncDispose]() {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));

@@ -8,29 +8,29 @@ import hmac
 import json
 import os
 import secrets
+import shutil
+import subprocess
 import sys
-import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
-from typing import Any
-
-ADB_SERVER_PORT = 5137
-"""EmuFleet runs its own adb server, so another tool's server cannot disturb its devices."""
+from typing import Any, Literal
 
 _DEFAULT_PORT = 47321
 _CALL_TIMEOUT = 300
-_BOOT_POLL = 1.0
-_LOAD_TIMEOUT = 120
-_ANSWER_POLL = 0.5
-_ANSWER_TIMEOUT = 15.0
-"""A device answers about a second after a load."""
+_ADB_TIMEOUT = 20
+_APP_FILES = (".apk", ".apks", ".xapk", ".apkm")
 _APP_OFF = "EmuFleet is not running, or its local API is off. Open EmuFleet and turn on the local API in Connect."
 _NOT_SET_UP = (
     "EmuFleet has no API token on this computer. Install EmuFleet from https://emufleet.com/download, "
     "open it, and turn on the local API in Connect."
 )
+_TOO_OLD = "This needs EmuFleet 0.4.0 or later. Update EmuFleet, or get it from https://emufleet.com/download."
+_NO_ADB = "There is no adb. Install the platform-tools of the Android SDK, and set ANDROID_HOME or put adb on the PATH."
 
 # The API is on this computer, so a proxy from the environment must not get the requests.
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -45,7 +45,7 @@ class EmuFleetError(Exception):
 
 
 def data_dir() -> Path:
-    """The folder where EmuFleet keeps its token, settings, SDK and devices."""
+    """The folder where EmuFleet keeps its token, settings, phones and apps."""
     if custom := os.environ.get("EMUFLEET_DATA_DIR"):
         return Path(custom)
     if sys.platform == "darwin":
@@ -71,8 +71,6 @@ class EmuFleet:
         except (OSError, ValueError):
             config = {}  # The app writes the file at the first change of a setting.
         self.port: int = (config.get("api") or {}).get("port") or _DEFAULT_PORT
-        self.sdk = Path(config.get("sdk_path") or folder / "sdk")
-        """The Android SDK that EmuFleet manages. `adb` is in its `platform-tools` folder."""
         self._prove()
 
     def _request(
@@ -98,6 +96,8 @@ class EmuFleet:
     def _refusal(error: urllib.error.HTTPError) -> EmuFleetError:
         try:
             detail = json.load(error)["error"]
+            if detail["message"].startswith("Unknown tool"):
+                return EmuFleetError("old", _TOO_OLD)
             return EmuFleetError(detail["kind"], detail["message"])
         except (ValueError, KeyError, TypeError):
             return EmuFleetError("failed", f"EmuFleet answered {error.code}.")
@@ -115,150 +115,247 @@ class EmuFleet:
             )
 
     def tool(self, name: str, /, **arguments: Any) -> Any:
-        """Run one tool of the API, for example `tool("battery", device_id="Pixel 10", level=5)`."""
+        """Run one tool of the API, for example `tool("check_route", route_id="...")`."""
         return self._request(f"/v1/tools/{name}", arguments)
 
-    def devices(self) -> list[Device]:
-        return [Device(self, record["id"], record["display_name"]) for record in self.tool("list_devices")]
+    def phones(self) -> list[Phone]:
+        return [Phone(self, record["id"], record["name"]) for record in self.tool("list_phones")["phones"]]
 
-    def device(self, key: str) -> Device:
-        """`key` is the id or the name of a device."""
-        record = self.tool("get_device", device_id=key)
-        return Device(self, record["id"], record["display_name"])
+    def phone(self, key: str) -> Phone:
+        """`key` is the id or the name of a phone."""
+        record = self.tool("get_phone", phone_id=key, groups=[])
+        return Phone(self, record["id"], record["name"])
+
+    def new_phone(self, model: str, *, name: str | None = None, country: str | None = None) -> Phone:
+        """Make a phone of a model, such as `google-pixel-8`. `list_phone_models` has them all.
+
+        Without a country, it is in the country of this computer.
+        """
+        wanted = {"model_id": model, "name": name, "country": country}
+        record = self.tool("create_phone", **{key: value for key, value in wanted.items() if value is not None})
+        return Phone(self, record["id"], record["name"])
+
+    def apps(self) -> list[App]:
+        """Every app. The same app on two phones is two entries."""
+        return [App._of(self, record) for record in self.tool("list_computer_apps")["apps"]]
 
 
 @dataclass(frozen=True)
-class Device:
-    """One emulator. Points on the screen are fractions from 0 to 1, so they fit every screen size."""
+class Phone:
+    """One phone. Its apps read every value of a device from it."""
 
     fleet: EmuFleet
     id: str
     name: str
 
     def call(self, tool: str, /, **arguments: Any) -> Any:
-        """Run any tool of the API on this device."""
-        return self.fleet.tool(tool, device_id=self.id, **arguments)
+        """Run any tool of the API on this phone."""
+        return self.fleet.tool(tool, phone_id=self.id, **arguments)
 
-    @property
-    def status(self) -> str:
-        return str(self.call("get_device")["status"])
+    def apps(self) -> list[App]:
+        return [app for app in self.fleet.apps() if app.phone_id == self.id]
 
-    @property
-    def serial(self) -> str:
-        """The adb serial, for example `emulator-5554`. The device must run."""
-        return f"emulator-{self.call('get_device')['port']}"
+    def add_app(self, app: str | os.PathLike[str]) -> App:
+        """Put an app on this phone: an APK, APKS, XAPK or APKM file, or an app of EmuFleet by its name or package."""
+        if str(app).lower().endswith(_APP_FILES):
+            return App._of(self.fleet, self.call("add_computer_app", paths=[str(Path(app).resolve())])["app"])
+        fitting = [one for one in self.fleet.apps() if str(app) in (one.id, one.package) or one.name == str(app)]
+        if not fitting:
+            raise EmuFleetError("not_found", f"EmuFleet has no app with the name {app}. Give the path of its APK.")
+        here = [one for one in fitting if one.phone_id == self.id]
+        if here:
+            return here[0]
+        return App._of(self.fleet, self.call("duplicate_computer_app", app_id=fitting[0].id))
 
-    @property
-    def adb_env(self) -> dict[str, str]:
-        """Environment for a tool that uses adb, such as `subprocess.run([...], env=os.environ | device.adb_env)`."""
-        return {
-            "ANDROID_SERIAL": self.serial,
-            "ANDROID_ADB_SERVER_PORT": str(ADB_SERVER_PORT),
-            "ANDROID_HOME": str(self.fleet.sdk),
-        }
+    def values(self, *groups: str) -> dict[str, Any]:
+        """What apps read, by group: `phone.values("battery")["battery"]["percent"]`. Without a group: everything."""
+        return dict(self._read(*groups)["device"])
 
-    @property
-    def appium_capabilities(self) -> dict[str, Any]:
-        """Capabilities that point the UiAutomator2 or the Espresso driver of Appium at this device."""
-        return {"platformName": "Android", "appium:udid": self.serial, "appium:adbPort": ADB_SERVER_PORT}
+    def _read(self, *groups: str) -> dict[str, Any]:
+        answer: dict[str, Any] = self.call("get_phone", **({"groups": list(groups)} if groups else {}))
+        return answer
 
-    def boot(self, *, headless: bool = False, timeout: float = 300) -> bool:
-        """Start the device when it is off and wait until Android is ready. True when this call started it."""
-        deadline = time.monotonic() + timeout
-        started = self.status in ("stopped", "error")
-        if started:
-            self.call("start_device", headless=headless)
-        while (record := self.call("get_device"))["status"] != "running":
-            if record["status"] in ("stopped", "error"):
-                raise EmuFleetError("boot_failed", record["error_message"] or f"{self.name} stopped during its boot.")
-            if time.monotonic() > deadline:
-                raise EmuFleetError("timeout", f"{self.name} did not start in {timeout:.0f} seconds.")
-            time.sleep(_BOOT_POLL)
-        return started
+    def change(self, **groups: Any) -> None:
+        """Change values by group, such as `phone.change(region={"locale": "de-DE"})`.
 
-    def stop(self) -> None:
-        self.call("stop_device")
-
-    def load_checkpoint(self, name: str, *, headless: bool = False) -> None:
-        """Put the device back to a checkpoint, and wait until it answers again.
-
-        The Android emulator sometimes hangs or ends while it loads one. A second load wakes a device that hangs, and a
-        restart brings back one that ended. `headless` is for that restart.
+        `None` brings the own value of the phone back. Open apps see most changes at once. Another model or screen waits
+        for the next start of an app.
         """
-        for restart in (False, False, True):
-            if restart:
-                self._restart(headless=headless)
-            if self._load(name):
-                return
-        raise EmuFleetError(
-            "timeout",
-            f"{self.name} does not answer after the checkpoint {name}. Save the checkpoint again in EmuFleet.",
-        )
+        self.call("update_phone", device=groups)
 
-    def _load(self, name: str) -> bool:
-        """False when the emulator failed. A load that EmuFleet refuses, such as of an unknown checkpoint, raises."""
-        arguments = {"device_id": self.id, "name": name}
+    def set_place(self, latitude: float, longitude: float) -> None:
+        self.change(place={"latitude": latitude, "longitude": longitude})
+
+    def set_battery(self, percent: int, *, charging: bool | None = None) -> None:
+        battery: dict[str, Any] = {"percent": percent}
+        if charging is not None:
+            battery["status"] = "charging" if charging else "discharging"
+            battery["plugged"] = "ac" if charging else "none"
+        self.change(battery=battery)
+
+    def set_network(self, kind: Literal["wifi", "mobile", "none"]) -> None:
+        """`none` takes the apps offline."""
+        self.change(network={"kind": kind})
+
+    @contextmanager
+    def restored(self) -> Iterator[None]:
+        """Bring the values back at the end that were changed inside of the block."""
+        before = self._read()
         try:
-            self.fleet._request("/v1/tools/load_snapshot", arguments, timeout=_LOAD_TIMEOUT)
-        except EmuFleetError as error:
-            if error.kind in ("not_running", "timeout"):
-                return False
-            raise
-        # adb loses the device for a moment, because the loaded state knows nothing of the connection.
-        deadline = time.monotonic() + _ANSWER_TIMEOUT
-        while time.monotonic() < deadline:
-            if self._answers():
-                return True
-            time.sleep(_ANSWER_POLL)
-        return False
+            yield
+        finally:
+            now = self._read()["device"]
+            groups = [group for group, value in before["device"].items() if now[group] != value]
+            if groups:
+                for device in undo(before["device"], before["changed"], groups):
+                    self.change(**device)
 
-    def _answers(self) -> bool:
-        try:
-            return bool(self.call("shell", command="true", timeout_seconds=5)["exit_code"] == 0)
-        except EmuFleetError as error:
-            if error.kind == "off":
-                raise
-            return False
+    def remove(self) -> None:
+        """Remove the phone with its apps and their data."""
+        self.call("remove_phone")
 
-    def _restart(self, *, headless: bool) -> None:
-        try:
-            self.stop()
-        except EmuFleetError as error:
-            # An emulator that ended cannot be stopped. The start below is what counts.
-            if error.kind == "off":
-                raise
-        self.boot(headless=headless)
 
-    def install(self, path: str | os.PathLike[str], *, grant_permissions: bool = True) -> None:
-        """Install an APK, APKS, XAPK or APKM file. A version that is on the device is replaced."""
-        self.call("install_apk", path=str(Path(path).resolve()), reinstall=True, grant_permissions=grant_permissions)
+def undo(device: dict[str, Any], changed: list[str], groups: list[str]) -> list[dict[str, Any]]:
+    """The changes, one after the other, that bring groups of a phone back to what they were.
 
-    def launch(self, package: str) -> None:
-        self.call("launch_app", package=package)
+    `None` gives the phone its own value back, so only what a person had changed (`changed`, a list of paths such as
+    `battery.percent`) is written again.
+    """
+    old: dict[str, Any] = {}
+    for path in (text.split(".") for text in changed):
+        if path[0] in groups:
+            source, target = device, old
+            for name in path[:-1]:
+                source, target = source[name], target.setdefault(name, {})
+            target[path[-1]] = source[path[-1]]
+    own: dict[str, Any] = dict.fromkeys(groups)
+    return [own, old] if old else [own]
 
-    def shell(self, command: str, *, timeout: int = 30) -> str:
-        """The standard output of a shell command. Fails when the command does."""
-        result = self.call("shell", command=command, timeout_seconds=timeout)
-        if result["exit_code"]:
-            raise EmuFleetError(
-                "shell", f"{command!r} ended with code {result['exit_code']}: {result['stderr'].strip()}"
-            )
-        return str(result["stdout"])
 
-    def tap(self, x: float, y: float) -> None:
-        self.call("tap", x=x, y=y)
+@dataclass(frozen=True)
+class App:
+    """One app on one phone.
 
-    def type_text(self, text: str) -> None:
-        self.call("type_text", text=text)
+    A selector names a part of the screen: `text=Save`, `text~=save`, `id=save`, `desc=Back`, `hint=Search`. All of them
+    are on https://bareapk.com/docs/control.
+    """
+
+    fleet: EmuFleet
+    id: str
+    name: str
+    package: str
+    phone_id: str
+
+    @classmethod
+    def _of(cls, fleet: EmuFleet, record: dict[str, Any]) -> App:
+        return cls(fleet, record["id"], record["name"], record["package"], record["phoneId"])
+
+    def call(self, tool: str, /, **arguments: Any) -> Any:
+        """Run any tool of the API on this app."""
+        return self.fleet.tool(tool, app_id=self.id, **arguments)
+
+    def act(self, action: str, /, **arguments: Any) -> Any:
+        """Do any action in the open app, such as `app.act("swipe", **{"from": [200, 900], "to": [200, 300]})`."""
+        return self.call("control_computer_app", action=action, arguments=arguments)
+
+    def record(self) -> dict[str, Any]:
+        """The entry of the app in EmuFleet: its state, its version, and why it ended by itself."""
+        records = self.fleet.tool("list_computer_apps")["apps"]
+        found: dict[str, Any] | None = next((one for one in records if one["id"] == self.id), None)
+        if found is None:
+            raise EmuFleetError("not_found", f"{self.name} is not in EmuFleet any more.")
+        return found
+
+    @property
+    def is_open(self) -> bool:
+        return bool(self.record()["state"] == "running")
+
+    def open(self) -> bool:
+        """Open the app and wait until it is on the screen. True when it was closed before."""
+        record = self.record()
+        if record["needsRestart"]:
+            self.close()
+        self.call("open_computer_app")
+        return bool(record["state"] != "running")
+
+    def close(self) -> None:
+        self.call("close_computer_app")
+
+    def tap(self, selector: str) -> None:
+        """Wait up to 5 seconds for the view, and tap it."""
+        self.act("tap", selector=selector)
+
+    def type_text(self, text: str, selector: str | None = None) -> None:
+        """Type into the field of the selector, or into the one that has the focus."""
+        self.act("type_text", text=text, **({"selector": selector} if selector else {}))
 
     def press(self, key: str) -> None:
-        """Press a key, for example `HOME` or `BACK`."""
-        self.call("press_key", key=key)
+        """Press a key: `back`, `home`, `enter`, a letter or a digit."""
+        self.act("press_key", key=key)
+
+    def wait_for(self, selector: str, *, timeout: float = 10) -> dict[str, Any]:
+        """The view, such as its `text` and its `bounds`. Fails when it is not on the screen in time."""
+        return dict(self.act("wait_for", selector=selector, timeout_ms=int(timeout * 1000)))
+
+    def find(self, selector: str) -> list[dict[str, Any]]:
+        """Every view on the screen now that fits."""
+        return list(self.act("find", selector=selector))
+
+    def open_url(self, url: str) -> None:
+        """Open a link or a deep link in the app."""
+        self.act("open_url", url=url)
+
+    def shell(self, command: str) -> str:
+        """The output of a command in the shell of the phone. Fails when the command does."""
+        answer = self.act("shell", command=command)
+        if answer["code"]:
+            raise EmuFleetError("shell", f"{command!r} ended with code {answer['code']}: {answer['output'].strip()}")
+        return str(answer["output"])
 
     def screenshot(self) -> bytes:
         """The screen as PNG."""
-        return base64.b64decode(self.call("screenshot")["image_base64"])
+        return base64.b64decode(self.call("screenshot_computer_app")["image_base64"])
 
-    def log(self, lines: int = 500) -> str:
-        """The last lines of logcat."""
-        return str(self.call("logcat_tail", lines=lines)["text"])
+    def log(self, lines: int = 500, *, level: str = "debug") -> str:
+        """The last lines of the log of the app."""
+        return "\n".join(
+            f"{datetime.fromtimestamp(line['time_ms'] / 1000):%H:%M:%S.%f} "
+            f"{line['level'][0].upper()}/{line['tag']}: {line['message']}"
+            for line in self.act("logs", level=level, limit=lines)
+        )
+
+    def connect_adb(self) -> str:
+        """Connect adb to the app, and give its serial, such as `127.0.0.1:47500`.
+
+        The first time, an app that is open starts again for this. Its data stays.
+        """
+        adb = _adb()
+        record = self.call("update_computer_app", adb=True)
+        if record["needsRestart"]:
+            self.close()
+        address = str(self.call("open_computer_app")["adbAddress"])
+        answer = subprocess.run([adb, "connect", address], capture_output=True, text=True, timeout=_ADB_TIMEOUT)
+        if "connected to" not in answer.stdout:
+            raise EmuFleetError("adb", f"adb could not connect to {address}: {(answer.stdout + answer.stderr).strip()}")
+        return address
+
+    @property
+    def adb_env(self) -> dict[str, str]:
+        """Environment for a tool that uses adb, such as `subprocess.run([...], env=os.environ | app.adb_env)`."""
+        return {"ANDROID_SERIAL": self.connect_adb()}
+
+    @property
+    def appium_capabilities(self) -> dict[str, Any]:
+        """Capabilities that point the UiAutomator2 driver of Appium at this app."""
+        return {"platformName": "Android", "appium:udid": self.connect_adb()}
+
+
+def _adb() -> str:
+    for variable in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        if folder := os.environ.get(variable):
+            adb = Path(folder) / "platform-tools" / ("adb.exe" if sys.platform == "win32" else "adb")
+            if adb.exists():
+                return str(adb)
+    if adb_on_path := shutil.which("adb"):
+        return adb_on_path
+    raise EmuFleetError("adb", _NO_ADB)

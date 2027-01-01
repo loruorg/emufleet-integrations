@@ -1,56 +1,83 @@
-import { ADB_SERVER_PORT, serial, type Device } from "@emufleet/client";
-import { spawn, type ChildProcess } from "node:child_process";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
+import { EmuFleetError, type EmuFleet } from "@emufleet/client";
+import { setTimeout as sleep } from "node:timers/promises";
 import * as vscode from "vscode";
+import type { Fleet } from "./fleet.ts";
+import type { PhoneApp } from "./phone-list.ts";
 
-/** `12-30 10:26:11.480  1234  1250 I ActivityManager: Start proc` */
-const LINE = /^\S+ \S+\s+(\d+)\s+\d+ ([VDIWEFA]) (.*)$/;
-const START = "500";
+const POLL = 1_000;
+const LINES = 500;
+
+interface Line {
+  time_ms: number;
+  level: string;
+  tag: string;
+  message: string;
+  thread: number;
+}
 
 type Level = "trace" | "debug" | "info" | "warn" | "error";
-const LEVELS: Record<string, Level> = { V: "trace", D: "debug", I: "info", W: "warn", E: "error", F: "error", A: "error" };
+const LEVELS: Record<string, Level> = { verbose: "trace", debug: "debug", info: "info", warn: "warn", error: "error", fatal: "error" };
 
 interface Log {
   channel: vscode.LogOutputChannel;
-  adb: ChildProcess | null;
+  follows: boolean;
+  last: Line | undefined;
 }
 
-/** One output channel for each device. The level menu and the filter of the Output view work on it. */
+/** What came after the last line that is known. The app answers with its last lines each time. */
+export function news(lines: Line[], last: Line | undefined): Line[] {
+  if (!last) return lines;
+  const at = lines.findLastIndex((line) => line.time_ms === last.time_ms && line.thread === last.thread && line.tag === last.tag && line.message === last.message);
+  return lines.slice(at + 1);
+}
+
+/** One output channel for each app. The level menu and the filter of the Output view work on it. */
 export class Logs implements vscode.Disposable {
+  readonly #fleet: Fleet;
   readonly #logs = new Map<string, Log>();
 
-  show(device: Device, sdk: string): void {
-    let log = this.#logs.get(device.id);
-    if (!log) {
-      log = { channel: vscode.window.createOutputChannel(`${device.display_name} Log`, { log: true }), adb: null };
-      this.#logs.set(device.id, log);
-    }
-    log.channel.show(true);
-    if (!log.adb) this.#follow(log, device, sdk);
+  constructor(fleet: Fleet) {
+    this.#fleet = fleet;
   }
 
-  #follow(log: Log, device: Device, sdk: string): void {
-    const adb = spawn(join(sdk, "platform-tools", "adb"), ["-s", serial(device), "logcat", "-v", "threadtime", "-T", START], {
-      env: { ...process.env, ANDROID_ADB_SERVER_PORT: String(ADB_SERVER_PORT) },
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    log.adb = adb;
-    createInterface({ input: adb.stdout }).on("line", (line) => {
-      const [, pid, level = "", text] = LINE.exec(line) ?? [];
-      if (text) log.channel[LEVELS[level] ?? "info"](`${pid} ${text}`);
-    });
-    adb.once("error", (error) => log.channel.error(`adb did not start: ${error.message}`));
-    // The device stopped. The next Show the Log follows it again.
-    adb.once("close", () => {
-      log.adb = null;
-    });
+  show(app: PhoneApp): void {
+    let log = this.#logs.get(app.id);
+    if (!log) {
+      log = { channel: vscode.window.createOutputChannel(`${app.name} Log`, { log: true }), follows: false, last: undefined };
+      this.#logs.set(app.id, log);
+    }
+    log.channel.show(true);
+    if (!log.follows) void this.#follow(log, app);
+  }
+
+  /** Until the app is closed. The next Show the Log follows it again. */
+  async #follow(log: Log, app: PhoneApp): Promise<void> {
+    log.follows = true;
+    try {
+      const fleet = await this.#fleet.connect();
+      while (this.#logs.get(app.id) === log) {
+        for (const line of news(await read(fleet, app), log.last)) {
+          log.channel[LEVELS[line.level] ?? "info"](`${line.tag}: ${line.message}`);
+          log.last = line;
+        }
+        await sleep(POLL);
+      }
+    } catch (error) {
+      if (!(error instanceof EmuFleetError)) throw error;
+      if (this.#logs.get(app.id) === log) log.channel.info(`The log ends here: ${error.message}`);
+    } finally {
+      log.follows = false;
+    }
   }
 
   dispose(): void {
-    for (const { channel, adb } of this.#logs.values()) {
-      adb?.kill();
-      channel.dispose();
-    }
+    const logs = [...this.#logs.values()];
+    this.#logs.clear();
+    for (const { channel } of logs) channel.dispose();
   }
+}
+
+function read(fleet: EmuFleet, app: PhoneApp): Promise<Line[]> {
+  const args = { app_id: app.id, action: "logs", arguments: { level: "verbose", limit: LINES } };
+  return fleet.tool("control_computer_app", args);
 }

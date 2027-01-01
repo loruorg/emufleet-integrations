@@ -2,19 +2,19 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.loruorg/emufleet",
   "title": "EmuFleet",
-  "description": "Android emulators for AI agents: start devices, install apps, tap, type, screenshots and logs.",
+  "description": "Android apps for AI agents, without an emulator: open, tap, type, screenshots, logs, phone models.",
   "websiteUrl": "https://emufleet.com/docs/mcp",
   "repository": {
     "url": "https://github.com/loruorg/emufleet-integrations",
     "source": "github",
     "subfolder": "mcp"
   },
-  "version": "1.0.1",
+  "version": "2.0.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "emufleet-mcp",
-      "version": "1.0.1",
+      "version": "2.0.0",
       "transport": { "type": "stdio" }
     }
   ]

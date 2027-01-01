@@ -1,8 +1,8 @@
 {
   "name": "emufleet",
-  "displayName": "EmuFleet: Android Emulators",
-  "version": "1.0.2",
-  "description": "Create, start and use Android emulators inside VS Code, without Android Studio. Live device screen in an editor tab, app installs, logcat, checkpoints, and an MCP server for agents.",
+  "displayName": "EmuFleet: Android Apps Without an Emulator",
+  "version": "2.0.0",
+  "description": "Open an APK from your workspace on a Google Pixel, Samsung or Xiaomi phone that you make, in a window of its own. Change its place, battery and network, read the log, and give agents an MCP server.",
   "publisher": "emufleet",
   "license": "MIT",
   "author": { "name": "EmuFleet", "email": "support@emufleet.com", "url": "https://emufleet.com" },
@@ -18,18 +18,20 @@
   "categories": ["Testing", "Debuggers", "AI", "Other"],
   "keywords": [
     "android",
-    "android emulator",
-    "emulator",
-    "avd",
-    "avd manager",
-    "adb",
+    "android app",
+    "android emulator alternative",
+    "apk",
+    "apk viewer",
+    "run apk",
+    "device profile",
+    "gps",
     "logcat",
     "flutter",
     "react native",
     "expo",
-    "apk",
     "mcp",
-    "mobile"
+    "mobile",
+    "testing"
   ],
   "engines": { "vscode": "^1.101.0" },
   "type": "module",
@@ -38,96 +40,76 @@
   "activationEvents": ["onStartupFinished"],
   "capabilities": {
     "untrustedWorkspaces": { "supported": true },
-    "virtualWorkspaces": { "supported": "limited", "description": "Apps can be installed only from files on this computer." }
+    "virtualWorkspaces": { "supported": "limited", "description": "Apps can be opened only from files on this computer." }
   },
   "contributes": {
     "viewsContainers": {
       "activitybar": [{ "id": "emufleet", "title": "EmuFleet", "icon": "media/emufleet.svg" }]
     },
     "views": {
-      "emufleet": [{ "id": "emufleet.devices", "name": "Devices", "icon": "media/emufleet.svg" }]
+      "emufleet": [{ "id": "emufleet.phones", "name": "Phones", "icon": "media/emufleet.svg" }]
     },
     "viewsWelcome": [
       {
-        "view": "emufleet.devices",
+        "view": "emufleet.phones",
         "when": "emufleet.state == not_set_up",
-        "contents": "EmuFleet is a free app that runs Android emulators without Android Studio. Install it, open it once, and turn on the local API in Connect.\n[Download EmuFleet](command:emufleet.download)"
+        "contents": "EmuFleet is a free app that opens Android apps on your computer without an emulator. Install it, open it once, and turn on the local API in Connect.\n[Download EmuFleet](command:emufleet.download)"
       },
       {
-        "view": "emufleet.devices",
+        "view": "emufleet.phones",
+        "when": "emufleet.state == old",
+        "contents": "This needs EmuFleet 0.4.0 or later.\n[Download EmuFleet](command:emufleet.download)"
+      },
+      {
+        "view": "emufleet.phones",
         "when": "emufleet.state == off",
-        "contents": "EmuFleet is not running, or its local API is off. Open it and turn on the local API in Connect.\n[Open EmuFleet](command:emufleet.openApp)"
+        "contents": "EmuFleet is not running, or its local API is off. Open it and turn on the local API in Connect.\n[Open EmuFleet](command:emufleet.openProgram)"
       },
       {
-        "view": "emufleet.devices",
+        "view": "emufleet.phones",
         "when": "emufleet.state == untrusted",
         "contents": "Another program uses the port of EmuFleet. Choose another port in EmuFleet, under Connect."
-      },
-      {
-        "view": "emufleet.devices",
-        "when": "emufleet.state == on",
-        "contents": "There are no devices.\n[Create a Device](command:emufleet.create)"
       }
     ],
     "commands": [
-      { "command": "emufleet.create", "title": "Create a Device", "category": "EmuFleet", "icon": "$(add)" },
-      { "command": "emufleet.start", "title": "Start", "category": "EmuFleet", "icon": "$(play)" },
-      { "command": "emufleet.stop", "title": "Stop", "category": "EmuFleet", "icon": "$(debug-stop)" },
-      { "command": "emufleet.showScreen", "title": "Show the Screen", "category": "EmuFleet", "icon": "$(device-mobile)" },
-      { "command": "emufleet.openWindow", "title": "Open in an EmuFleet Window", "category": "EmuFleet" },
-      { "command": "emufleet.installApp", "title": "Install an App on a Device", "category": "EmuFleet" },
+      { "command": "emufleet.openFile", "title": "Open an APK on a Phone", "category": "EmuFleet", "icon": "$(add)" },
+      { "command": "emufleet.newPhone", "title": "New Phone", "category": "EmuFleet", "icon": "$(device-mobile)" },
+      { "command": "emufleet.changePhone", "title": "Change Place, Battery or Network", "category": "EmuFleet", "icon": "$(settings)" },
+      { "command": "emufleet.open", "title": "Open an App", "category": "EmuFleet", "icon": "$(play)" },
+      { "command": "emufleet.close", "title": "Close an App", "category": "EmuFleet", "icon": "$(debug-stop)" },
       { "command": "emufleet.showLog", "title": "Show the Log", "category": "EmuFleet", "icon": "$(output)" },
-      { "command": "emufleet.screenshot", "title": "Take a Screenshot", "category": "EmuFleet" },
+      { "command": "emufleet.screenshot", "title": "Take a Screenshot", "category": "EmuFleet", "icon": "$(device-camera)" },
       { "command": "emufleet.openLink", "title": "Open a Link or Deep Link", "category": "EmuFleet" },
-      { "command": "emufleet.setLocation", "title": "Set the Location", "category": "EmuFleet" },
-      { "command": "emufleet.saveCheckpoint", "title": "Save a Checkpoint", "category": "EmuFleet" },
-      { "command": "emufleet.loadCheckpoint", "title": "Go Back to a Checkpoint", "category": "EmuFleet" },
-      { "command": "emufleet.openApp", "title": "Open EmuFleet", "category": "EmuFleet", "icon": "$(link-external)" },
+      { "command": "emufleet.openProgram", "title": "Open EmuFleet", "category": "EmuFleet", "icon": "$(link-external)" },
       { "command": "emufleet.download", "title": "Download EmuFleet", "category": "EmuFleet" }
     ],
     "menus": {
       "view/title": [
-        { "command": "emufleet.create", "when": "view == emufleet.devices && emufleet.state == on", "group": "navigation@1" },
-        { "command": "emufleet.openApp", "when": "view == emufleet.devices", "group": "navigation@2" }
+        { "command": "emufleet.newPhone", "when": "view == emufleet.phones && emufleet.state == on", "group": "navigation@1" },
+        { "command": "emufleet.openProgram", "when": "view == emufleet.phones", "group": "navigation@2" }
       ],
       "view/item/context": [
-        { "command": "emufleet.start", "when": "view == emufleet.devices && viewItem == stopped", "group": "inline@1" },
-        { "command": "emufleet.showLog", "when": "view == emufleet.devices && viewItem == running", "group": "inline@1" },
-        { "command": "emufleet.stop", "when": "view == emufleet.devices && viewItem =~ /running|booting/", "group": "inline@2" },
-        { "command": "emufleet.showScreen", "when": "view == emufleet.devices && viewItem == running", "group": "1_open@1" },
-        { "command": "emufleet.openWindow", "when": "view == emufleet.devices && viewItem == running", "group": "1_open@2" },
-        { "command": "emufleet.installApp", "when": "view == emufleet.devices && viewItem == running", "group": "2_use@1" },
-        { "command": "emufleet.openLink", "when": "view == emufleet.devices && viewItem == running", "group": "2_use@2" },
-        { "command": "emufleet.setLocation", "when": "view == emufleet.devices && viewItem == running", "group": "2_use@3" },
-        { "command": "emufleet.screenshot", "when": "view == emufleet.devices && viewItem == running", "group": "2_use@4" },
-        { "command": "emufleet.saveCheckpoint", "when": "view == emufleet.devices && viewItem == running", "group": "3_state@1" },
-        { "command": "emufleet.loadCheckpoint", "when": "view == emufleet.devices && viewItem == running", "group": "3_state@2" }
+        { "command": "emufleet.openFile", "when": "view == emufleet.phones && viewItem == phone", "group": "inline@1" },
+        { "command": "emufleet.changePhone", "when": "view == emufleet.phones && viewItem == phone", "group": "inline@2" },
+        { "command": "emufleet.openFile", "when": "view == emufleet.phones && viewItem == phone", "group": "1_use@1" },
+        { "command": "emufleet.changePhone", "when": "view == emufleet.phones && viewItem == phone", "group": "1_use@2" },
+        { "command": "emufleet.open", "when": "view == emufleet.phones && viewItem == closed", "group": "inline@1" },
+        { "command": "emufleet.showLog", "when": "view == emufleet.phones && viewItem == open", "group": "inline@1" },
+        { "command": "emufleet.screenshot", "when": "view == emufleet.phones && viewItem == open", "group": "inline@2" },
+        { "command": "emufleet.close", "when": "view == emufleet.phones && viewItem == open", "group": "inline@3" },
+        { "command": "emufleet.open", "when": "view == emufleet.phones && viewItem =~ /open|closed/", "group": "1_use@1" },
+        { "command": "emufleet.openLink", "when": "view == emufleet.phones && viewItem == open", "group": "1_use@2" },
+        { "command": "emufleet.screenshot", "when": "view == emufleet.phones && viewItem == open", "group": "1_use@3" },
+        { "command": "emufleet.showLog", "when": "view == emufleet.phones && viewItem == open", "group": "1_use@4" },
+        { "command": "emufleet.close", "when": "view == emufleet.phones && viewItem == open", "group": "2_end@1" }
       ],
       "explorer/context": [
         {
-          "command": "emufleet.installApp",
+          "command": "emufleet.openFile",
           "when": "resourceScheme == file && resourceExtname =~ /^\\.(apk|apks|xapk|apkm)$/ && emufleet.state == on",
           "group": "2_workspace"
         }
       ]
-    },
-    "configuration": {
-      "title": "EmuFleet",
-      "properties": {
-        "emufleet.terminal.useDevices": {
-          "type": "boolean",
-          "default": false,
-          "scope": "machine-overridable",
-          "markdownDescription": "Point `adb` in new terminals at the devices of EmuFleet, so that `flutter run`, `npx expo run:android`, `npx react-native run-android` and `maestro test` find them. A USB phone is then not visible in these terminals. Sets `ANDROID_ADB_SERVER_PORT`, and `ANDROID_HOME` when you have no Android SDK."
-        },
-        "emufleet.screen.width": {
-          "type": "integer",
-          "default": 540,
-          "minimum": 240,
-          "maximum": 1440,
-          "markdownDescription": "Width of the live screen in pixels. A smaller screen updates faster."
-        }
-      }
     },
     "mcpServerDefinitionProviders": [{ "id": "emufleet.mcp", "label": "EmuFleet" }]
   },

@@ -1,16 +1,17 @@
 {
   "name": "appium-emufleet-plugin",
-  "version": "1.1.0",
-  "description": "Appium plugin that starts an Android emulator, or one Android app without an emulator, for each session in EmuFleet and stops it at the end.",
+  "version": "2.0.0",
+  "description": "Appium plugin that opens an Android app in EmuFleet for each session, without an emulator: on a new Google Pixel, Samsung or Xiaomi phone, or on one that you made, with the place, battery and network of your test.",
   "keywords": [
     "appium",
     "appium-plugin",
     "android",
-    "android-emulator",
-    "emulator",
-    "avd",
+    "android-testing",
+    "apk",
     "uiautomator2",
-    "espresso",
+    "device-profile",
+    "gps",
+    "geolocation",
     "mobile-testing",
     "test-automation",
     "emufleet"

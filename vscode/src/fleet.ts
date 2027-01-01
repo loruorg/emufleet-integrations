@@ -1,14 +1,16 @@
-import { EmuFleet, EmuFleetError, type Device, type ErrorKind } from "@emufleet/client";
+import { EmuFleet, EmuFleetError, type ErrorKind, type Phone } from "@emufleet/client";
 import * as vscode from "vscode";
 
 const POLL = 2_000;
 
-/** The devices as the app has them. It asks the app again while something in the window shows them. */
+/** The phones and their apps as EmuFleet has them. It asks again while something in the window shows them. */
 export class Fleet implements vscode.Disposable {
   readonly #changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.#changed.event;
-  devices: Device[] = [];
+  phones: Phone[] = [];
   state: "on" | ErrorKind = "off";
+  /** The full name of each model, such as `Google Pixel 8`. The list of models is a part of the app and never changes. */
+  #models = new Map<string, string>();
   #watchers = 0;
   #timer: NodeJS.Timeout | undefined;
   #seen = "";
@@ -17,16 +19,24 @@ export class Fleet implements vscode.Disposable {
     return EmuFleet.connect();
   }
 
+  modelName(phone: Phone): string {
+    return this.#models.get(phone.model_id) ?? phone.model_id;
+  }
+
   async refresh(): Promise<void> {
     try {
-      this.devices = await (await this.connect()).devices();
+      const app = await this.connect();
+      this.phones = await app.phones();
+      if (this.phones.some(({ model_id }) => !this.#models.has(model_id))) {
+        this.#models = new Map((await app.phoneModels()).map(({ id, maker, name }) => [id, `${maker} ${name}`]));
+      }
       this.state = "on";
     } catch (error) {
       if (!(error instanceof EmuFleetError)) throw error;
-      this.devices = [];
+      this.phones = [];
       this.state = error.kind;
     }
-    const seen = JSON.stringify([this.state, this.devices]);
+    const seen = JSON.stringify([this.state, this.phones]);
     if (seen === this.#seen) return;
     this.#seen = seen;
     await vscode.commands.executeCommand("setContext", "emufleet.state", this.state);

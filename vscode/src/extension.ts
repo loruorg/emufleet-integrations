@@ -1,17 +1,14 @@
 import * as vscode from "vscode";
 import { registerCommands } from "./commands.ts";
-import { DeviceList } from "./device-list.ts";
 import { Fleet } from "./fleet.ts";
 import { Logs } from "./log.ts";
 import { provideMcpServer } from "./mcp.ts";
-import { Screens } from "./screen.ts";
-import { useDevicesInTerminal } from "./terminal.ts";
+import { PhoneList } from "./phone-list.ts";
 
 export function activate(context: vscode.ExtensionContext): void {
   const fleet = new Fleet();
-  const logs = new Logs();
-  const screens = new Screens(fleet, context.extensionUri);
-  const list = vscode.window.createTreeView("emufleet.devices", { treeDataProvider: new DeviceList(fleet) });
+  const logs = new Logs(fleet);
+  const list = vscode.window.createTreeView("emufleet.phones", { treeDataProvider: new PhoneList(fleet) });
 
   let watch: vscode.Disposable | undefined;
   const follow = (visible: boolean): void => {
@@ -25,8 +22,7 @@ export function activate(context: vscode.ExtensionContext): void {
     logs,
     list,
     list.onDidChangeVisibility(({ visible }) => follow(visible)),
-    ...registerCommands({ fleet, screens, logs }),
-    useDevicesInTerminal(context),
+    ...registerCommands({ fleet, logs }),
     provideMcpServer(fleet),
   );
   // The explorer menu and the MCP server need the state before the view is open.

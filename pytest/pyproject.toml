@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pytest-emufleet"
-version = "1.0.2"
+version = "2.0.0"
 description = "pytest plugin that starts an Android emulator for your tests, resets it to a checkpoint, and keeps a screenshot and the log of each failed test. Uses the free EmuFleet app."
 readme = "README.md"
 license = "MIT"

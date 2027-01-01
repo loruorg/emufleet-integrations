@@ -20,8 +20,8 @@ export async function download(): Promise<void> {
   await vscode.env.openExternal(DOWNLOAD);
 }
 
-/** Starts the app, or offers the download when it is not in a known place. */
-export async function openApp(): Promise<void> {
+/** Starts EmuFleet, or offers the download when it is not in a known place. */
+export async function openProgram(): Promise<void> {
   const found = command();
   const opened =
     found !== null &&

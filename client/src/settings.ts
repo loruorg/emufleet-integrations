@@ -15,15 +15,13 @@ export interface Host {
 export interface Settings {
   port: number;
   token: string;
-  /** The Android SDK folder that EmuFleet manages. */
-  sdk: string;
 }
 
 export function thisHost(): Host {
   return { platform: process.platform, env: process.env, home: homedir() };
 }
 
-/** The folder where EmuFleet keeps its token, settings, SDK and devices. */
+/** The folder where EmuFleet keeps its token, settings, phones and apps. */
 export function dataDir(host: Host = thisHost()): string {
   const { platform, env, home } = host;
   if (env["EMUFLEET_DATA_DIR"]) return env["EMUFLEET_DATA_DIR"];
@@ -53,13 +51,7 @@ export function readSettings(dir: string = dataDir()): Settings {
       "EmuFleet has no API token on this computer. Install EmuFleet from https://emufleet.com/download, open it, and turn on the local API in Connect.",
     );
   }
-  const config = readConfig(dir);
-  const api = config["api"];
+  const api = readConfig(dir)["api"];
   const port = typeof api === "object" && api !== null && "port" in api ? Number(api.port) : DEFAULT_PORT;
-  const sdk = config["sdk_path"];
-  return {
-    port: Number.isInteger(port) ? port : DEFAULT_PORT,
-    token,
-    sdk: typeof sdk === "string" && sdk ? sdk : join(dir, "sdk"),
-  };
+  return { port: Number.isInteger(port) ? port : DEFAULT_PORT, token };
 }

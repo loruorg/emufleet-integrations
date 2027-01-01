@@ -1,19 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
-import { isAppFile, type ComputerApp } from "./computer-app.ts";
-import { isActive, type Device } from "./device.ts";
+import type { App } from "./app.ts";
 import { EmuFleetError } from "./error.ts";
+import type { Phone, PhoneModel, PhoneValues, Route, Values } from "./phone.ts";
 import { dataDir, readSettings, type Settings } from "./settings.ts";
 
 const APP_OFF = "EmuFleet is not running, or its local API is off. Open EmuFleet and turn on the local API in Connect.";
+const TOO_OLD = "This needs EmuFleet 0.4.0 or later. Update EmuFleet, or get it from https://emufleet.com/download.";
 const PROBE_TIMEOUT = 5_000;
-/** The longest call of the API is an app install, which has no limit of its own. */
+/** The longest call of the API opens an app for the first time, which has no limit of its own. */
 const CALL_TIMEOUT = 280_000;
-const BOOT_POLL = 1_000;
-const LOAD_TIMEOUT = 120_000;
-const ANSWER_POLL = 500;
-/** A device answers about a second after a load. */
-const ANSWER_TIMEOUT = 15_000;
 
 export interface Connection {
   /** EmuFleet's data folder. The default is the one of this user. */
@@ -24,17 +19,24 @@ export interface Connection {
 export class EmuFleet {
   readonly settings: Settings;
   readonly url: string;
+  readonly #options: Connection;
 
-  private constructor(settings: Settings) {
+  private constructor(settings: Settings, options: Connection) {
     this.settings = settings;
+    this.#options = options;
     this.url = `http://127.0.0.1:${settings.port}`;
   }
 
   /** Fails when the app is off, or when another program has its port. */
   static async connect(options: Connection = {}): Promise<EmuFleet> {
-    const fleet = new EmuFleet(readSettings(options.dataDir ?? dataDir()));
+    const fleet = new EmuFleet(readSettings(options.dataDir ?? dataDir()), options);
     await fleet.#prove();
     return fleet;
+  }
+
+  /** The app as it is now, some time later: another port, another token, or gone. */
+  reconnect(): Promise<EmuFleet> {
+    return EmuFleet.connect(this.#options);
   }
 
   /** The server proves that it holds the token before it gets the token. */
@@ -81,109 +83,65 @@ export class EmuFleet {
     const answer = (await response.json()) as T & { error?: { kind: string; message: string } };
     if (!response.ok) {
       const { kind = "failed", message = `EmuFleet answered ${response.status}.` } = answer?.error ?? {};
+      if (message.startsWith("Unknown tool")) throw new EmuFleetError("old", TOO_OLD);
       throw new EmuFleetError(kind, message);
     }
     return answer;
   }
 
-  devices(): Promise<Device[]> {
-    return this.tool("list_devices");
+  async apps(): Promise<App[]> {
+    return (await this.tool<{ apps: App[] }>("list_computer_apps")).apps;
   }
 
-  /** `key` is the id or the name of a device. */
-  device(key: string): Promise<Device> {
-    return this.tool("get_device", { device_id: key });
+  /** Puts the files of one app on a phone. Without a phone it goes to the one that was used last. */
+  async addApp(path: string, phoneId?: string): Promise<App> {
+    return (await this.tool<{ app: App }>("add_computer_app", { paths: [path], ...(phoneId && { phone_id: phoneId }) })).app;
   }
 
-  /** Starts the device when it is off, and waits until Android is ready. */
-  async boot(key: string, options: { headless?: boolean; timeoutSeconds?: number } = {}): Promise<Device> {
-    const { headless = false, timeoutSeconds = 300 } = options;
-    const deadline = Date.now() + timeoutSeconds * 1000;
-    let device = await this.device(key);
-    if (!isActive(device)) device = await this.tool<Device>("start_device", { device_id: device.id, headless });
-    while (device.status !== "running") {
-      if (!isActive(device)) {
-        throw new EmuFleetError("boot_failed", device.error_message ?? `${device.display_name} stopped during its boot.`);
-      }
-      if (Date.now() > deadline) {
-        throw new EmuFleetError("timeout", `${device.display_name} did not start in ${timeoutSeconds} seconds.`);
-      }
-      await sleep(BOOT_POLL);
-      device = await this.device(device.id);
-    }
-    return device;
+  /** Opens an app, or brings its window to the front. Returns when the app is on the screen. */
+  openApp(id: string): Promise<App> {
+    return this.tool("open_computer_app", { app_id: id });
   }
 
   /**
-   * Puts a device back to a checkpoint, and waits until it answers again. The Android emulator sometimes hangs or ends
-   * while it loads one. A second load wakes a device that hangs, and a restart brings back one that ended.
+   * Opens an app so that adb can connect to it. EmuFleet keeps the address of an app. `key` is the id, the name or the
+   * package of the app.
    */
-  async loadCheckpoint(key: string, name: string, options: { headless?: boolean } = {}): Promise<Device> {
-    const { id, display_name } = await this.device(key);
-    for (const restart of [false, false, true]) {
-      if (restart) await this.#restart(id, options);
-      if (await this.#load(id, name)) return this.device(id);
-    }
-    throw new EmuFleetError("timeout", `${display_name} does not answer after the checkpoint ${name}. Save the checkpoint again in EmuFleet.`);
-  }
-
-  /** False when the emulator failed. A load that EmuFleet refuses, such as of an unknown checkpoint, throws. */
-  async #load(id: string, name: string): Promise<boolean> {
-    try {
-      await this.tool("load_snapshot", { device_id: id, name }, LOAD_TIMEOUT);
-    } catch (error) {
-      if (error instanceof EmuFleetError && (error.kind === "not_running" || error.kind === "timeout")) return false;
-      throw error;
-    }
-    // adb loses the device for a moment, because the loaded state knows nothing of the connection.
-    const deadline = Date.now() + ANSWER_TIMEOUT;
-    while (Date.now() < deadline) {
-      if (await this.#answers(id)) return true;
-      await sleep(ANSWER_POLL);
-    }
-    return false;
-  }
-
-  async #answers(id: string): Promise<boolean> {
-    try {
-      const { exit_code } = await this.tool<{ exit_code: number }>("shell", { device_id: id, command: "true", timeout_seconds: 5 });
-      return exit_code === 0;
-    } catch (error) {
-      if (error instanceof EmuFleetError && error.kind !== "off") return false;
-      throw error;
-    }
-  }
-
-  async #restart(id: string, options: { headless?: boolean }): Promise<void> {
-    try {
-      await this.stop(id);
-    } catch (error) {
-      // An emulator that ended cannot be stopped. The start below is what counts.
-      if (!(error instanceof EmuFleetError) || error.kind === "off") throw error;
-    }
-    await this.boot(id, options);
-  }
-
-  /**
-   * Opens an app that runs on this computer, so that adb can connect to it. `key` is the id, the name or the package of an
-   * app in EmuFleet, or the path of an app file, which is added first. EmuFleet keeps the address of an app.
-   */
-  async openForAdb(key: string): Promise<{ app: ComputerApp; address: string; wasOpen: boolean }> {
-    const id = isAppFile(key) ? (await this.tool<{ app: ComputerApp }>("add_computer_app", { paths: [key] })).app.id : key;
-    const before = await this.tool<ComputerApp>("update_computer_app", { app_id: id, adb: true });
+  async openForAdb(key: string): Promise<{ app: App; address: string; wasOpen: boolean }> {
+    const before = await this.tool<App>("update_computer_app", { app_id: key, adb: true });
     const wasOpen = before.state === "running";
     // adb can connect only after a new start.
     if (wasOpen && before.needsRestart) await this.closeApp(before.id);
-    const app = await this.tool<ComputerApp>("open_computer_app", { app_id: before.id });
-    if (!app.adbAddress) throw new EmuFleetError("failed", `${app.name} has no address for adb. It opens in an emulator, so use emufleet:device.`);
+    const app = await this.openApp(before.id);
+    if (!app.adbAddress) throw new EmuFleetError("failed", `${app.name} got no address for adb.`);
     return { app, address: app.adbAddress, wasOpen };
   }
 
-  closeApp(key: string): Promise<unknown> {
-    return this.tool("close_computer_app", { app_id: key });
+  async closeApp(id: string): Promise<void> {
+    await this.tool("close_computer_app", { app_id: id });
   }
 
-  stop(key: string): Promise<Device> {
-    return this.tool("stop_device", { device_id: key });
+  /** There is always at least one. */
+  async phones(): Promise<Phone[]> {
+    return (await this.tool<{ phones: Phone[] }>("list_phones")).phones;
+  }
+
+  async phoneModels(): Promise<PhoneModel[]> {
+    return (await this.tool<{ models: PhoneModel[] }>("list_phone_models")).models;
+  }
+
+  /** The values of these groups, such as `battery`. */
+  phoneValues(id: string, groups: string[]): Promise<PhoneValues> {
+    return this.tool("get_phone", { phone_id: id, groups });
+  }
+
+  /** Values of a phone by group. Open apps of the phone see most of them at once. */
+  async changePhone(id: string, device: Values): Promise<void> {
+    await this.tool("update_phone", { phone_id: id, device });
+  }
+
+  async routes(): Promise<Route[]> {
+    const { proxies, vpns } = await this.tool<{ proxies: Route[]; vpns: Route[] }>("list_routes");
+    return [...proxies, ...vpns];
   }
 }

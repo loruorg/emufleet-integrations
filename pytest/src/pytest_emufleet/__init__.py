@@ -1,5 +1,5 @@
-"""pytest plugin for Android emulators that the EmuFleet app runs."""
+"""pytest plugin for Android apps on the phones of the EmuFleet app."""
 
-from .client import ADB_SERVER_PORT, Device, EmuFleet, EmuFleetError
+from .client import App, EmuFleet, EmuFleetError, Phone
 
-__all__ = ["ADB_SERVER_PORT", "Device", "EmuFleet", "EmuFleetError"]
+__all__ = ["App", "EmuFleet", "EmuFleetError", "Phone"]

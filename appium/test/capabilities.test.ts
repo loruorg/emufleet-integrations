@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fakeDevice } from "../../client/test/fake.ts";
-import { adbPort, takeRequest, useApp, useDevice, type W3CCapabilities } from "../src/capabilities.ts";
+import { adbPort, takeRequest, useApp, type W3CCapabilities } from "../src/capabilities.ts";
+
+const take = (caps: Record<string, unknown>): unknown => takeRequest({ alwaysMatch: caps });
 
 test("a session without emufleet capabilities is left alone", () => {
   const caps: W3CCapabilities = { alwaysMatch: { "appium:udid": "R58" }, firstMatch: [{}] };
@@ -9,33 +10,19 @@ test("a session without emufleet capabilities is left alone", () => {
   assert.deepEqual(caps, { alwaysMatch: { "appium:udid": "R58" }, firstMatch: [{}] });
 });
 
-test("the driver gets the device and none of our capabilities", () => {
+test("the driver gets the address of the app and none of our capabilities", () => {
   const caps: W3CCapabilities = {
-    alwaysMatch: { platformName: "Android", "emufleet:device": "Pixel 8", "appium:avd": "old" },
-    firstMatch: [{ "emufleet:headless": true, "appium:udid": "other" }],
+    alwaysMatch: { platformName: "Android", "emufleet:app": "Notes", "appium:avd": "old", "emufleet:battery": { percent: 5 } },
+    firstMatch: [{ "emufleet:phone": "google-pixel-8", "emufleet:country": "DE", "appium:udid": "other", "appium:adbPort": 5040 }],
   };
-  const request = takeRequest(caps);
-  assert.deepEqual(request, { device: "Pixel 8", headless: true, checkpoint: null, bootTimeout: 300, keepRunning: false });
-  useDevice(caps, fakeDevice({ status: "running", port: 5558 }));
-  assert.deepEqual(caps, {
-    alwaysMatch: { platformName: "Android", "appium:udid": "emulator-5558", "appium:adbPort": 5137 },
-    firstMatch: [{}],
+  assert.deepEqual(takeRequest(caps), {
+    app: "Notes",
+    phone: "google-pixel-8",
+    country: "DE",
+    route: null,
+    values: { battery: { percent: 5 } },
+    keepRunning: false,
   });
-});
-
-test("a wrong capability is refused with the right one", () => {
-  const take = (caps: Record<string, unknown>): unknown => takeRequest({ alwaysMatch: caps });
-  assert.throws(() => take({ "emufleet:headless": true }), /emufleet:device must be the name or the id/);
-  assert.throws(() => take({ "emufleet:device": "a", "emufleet:snapshot": "x" }), /There is no capability emufleet:snapshot. Use .*emufleet:checkpoint/);
-  assert.throws(() => take({ "emufleet:device": "a", "emufleet:keepRunning": "yes" }), /must be true or false/);
-});
-
-test("a session with an app gets the address of the app", () => {
-  const caps: W3CCapabilities = {
-    alwaysMatch: { platformName: "Android", "emufleet:app": "Notes", "appium:avd": "old" },
-    firstMatch: [{ "appium:udid": "other", "appium:adbPort": 5040 }],
-  };
-  assert.deepEqual(takeRequest(caps), { app: "Notes", keepRunning: false });
   assert.equal(adbPort(caps), 5040);
   useApp(caps, "127.0.0.1:47500");
   assert.deepEqual(caps, {
@@ -44,9 +31,17 @@ test("a session with an app gets the address of the app", () => {
   });
 });
 
-test("an app and the capabilities of an emulator do not go together", () => {
-  const take = (caps: Record<string, unknown>): unknown => takeRequest({ alwaysMatch: caps });
-  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:device": "Pixel 8" }), /not both/);
-  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:speed": 2 }), /There is no capability emufleet:speed. Use emufleet:app/);
-  assert.throws(() => take({ "emufleet:app": "" }), /the name of an app in EmuFleet or the path of an APK/);
+test("a capability of emulators names what to use now", () => {
+  assert.throws(() => take({ "emufleet:headless": true, "emufleet:device": "Pixel 8" }), /no emulators any more, so there is no emufleet:device. Use emufleet:app .* and emufleet:phone/);
+  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:checkpoint": "clean" }), /Use emufleet:phone with a model/);
+  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:bootTimeout": 60 }), /Take the capability out/);
+});
+
+test("a wrong capability is refused with the right one", () => {
+  assert.throws(() => take({ "emufleet:phone": "Test" }), /emufleet:app must be the name of an app in EmuFleet or the path of an APK/);
+  assert.throws(() => take({ "emufleet:app": "" }), /emufleet:app must be the name of an app/);
+  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:speed": 2 }), /There is no capability emufleet:speed. Use emufleet:app, emufleet:phone/);
+  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:battery": 15 }), /emufleet:battery must be an object, such as {"percent": 15}/);
+  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:route": "Berlin" }), /emufleet:route is for a new phone/);
+  assert.throws(() => take({ "emufleet:app": "Notes", "emufleet:keepRunning": "yes" }), /must be true or false/);
 });

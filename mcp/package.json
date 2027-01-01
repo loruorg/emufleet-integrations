@@ -1,17 +1,17 @@
 {
   "name": "emufleet-mcp",
-  "version": "1.0.1",
-  "description": "MCP server for Android emulators. It connects an AI client to the EmuFleet app: start a device, install an app, tap, type, take screenshots and read logs.",
+  "version": "2.0.0",
+  "description": "MCP server for Android apps without an emulator. It connects an AI client to the EmuFleet app: open an APK on a phone that you make, tap, type, take screenshots, read the log, and set place, battery and network.",
   "keywords": [
     "mcp",
     "mcp-server",
     "model-context-protocol",
     "android",
-    "android-emulator",
-    "emulator",
-    "avd",
-    "adb",
+    "android-apps",
+    "apk",
+    "device-profile",
     "mobile-testing",
+    "test-automation",
     "ai-agents"
   ],
   "homepage": "https://emufleet.com/docs/mcp",

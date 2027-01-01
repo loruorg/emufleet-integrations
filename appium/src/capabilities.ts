@@ -1,4 +1,4 @@
-import { ADB_SERVER_PORT, EmuFleetError, serial, type Device } from "@emufleet/client";
+import { EmuFleetError, type Values } from "@emufleet/client";
 
 const PREFIX = "emufleet:";
 
@@ -9,29 +9,32 @@ export interface W3CCapabilities {
   firstMatch?: Capabilities[];
 }
 
-/** A session on an emulator. */
-export interface DeviceRequest {
-  /** The id or the name of the device. */
-  device: string;
-  headless: boolean;
-  /** A checkpoint of the device that is loaded before the session. */
-  checkpoint: string | null;
-  bootTimeout: number;
-  keepRunning: boolean;
-}
-
-/** A session with an app that runs on this computer without an emulator. */
-export interface AppRequest {
+/** What a session asks of EmuFleet. */
+export interface Request {
   /** The id, the name or the package of an app in EmuFleet, or the path of an app file. */
   app: string;
+  /** The name or the id of a phone, or a model for a new one. Null: the phone that the app is on. */
+  phone: string | null;
+  /** For a new phone: two letters. Null: the country of this computer, or of the route. */
+  country: string | null;
+  /** For a new phone: the name or the id of a proxy or VPN in EmuFleet. Null: the connection of this computer. */
+  route: string | null;
+  /** What the apps of the phone read during the session, by group. */
+  values: Values;
   keepRunning: boolean;
 }
 
-export type Request = DeviceRequest | AppRequest;
+/** The groups of a phone that a session can change. Each is a capability with the names of `update_phone`. */
+const GROUPS = ["place", "battery", "network"];
+const NAMES = ["app", "phone", "country", "route", ...GROUPS, "keepRunning"];
 
-const DEVICE_DEFAULTS = { headless: false, checkpoint: null, bootTimeout: 300, keepRunning: false };
-const DEVICE_NAMES = ["device", ...Object.keys(DEVICE_DEFAULTS)];
-const APP_NAMES = ["app", "keepRunning"];
+/** The capabilities of emulators, which EmuFleet had before 0.4, with what to use now. */
+const GONE: Record<string, string> = {
+  device: `Use ${PREFIX}app with the name of an app or the path of an APK, and ${PREFIX}phone for the phone that it runs on.`,
+  checkpoint: `Use ${PREFIX}phone with a model, such as google-pixel-8, for a session that begins with a new phone.`,
+  headless: "An app opens in a window of its own. On a machine without a screen, start Appium below xvfb-run.",
+  bootTimeout: "An app opens in seconds. Take the capability out.",
+};
 
 function wrong(name: string, want: string): EmuFleetError {
   return new EmuFleetError("invalid", `The capability ${PREFIX}${name} must be ${want}.`);
@@ -51,50 +54,54 @@ export function takeRequest(caps: W3CCapabilities): Request | null {
   }
   const names = Object.keys(found);
   if (names.length === 0) return null;
-  const known = names.includes("app") ? APP_NAMES : DEVICE_NAMES;
-  const unknown = names.find((name) => !known.includes(name));
-  if (unknown && names.includes("app") && DEVICE_NAMES.includes(unknown)) {
-    throw new EmuFleetError("invalid", `${PREFIX}${unknown} is for emulators. Use ${PREFIX}app or ${PREFIX}device, not both.`);
+  // In the order of the list, so that `device` comes first: its text says the most.
+  const gone = Object.keys(GONE).find((name) => names.includes(name));
+  if (gone) throw new EmuFleetError("invalid", `EmuFleet has no emulators any more, so there is no ${PREFIX}${gone}. ${GONE[gone]}`);
+  const unknown = names.find((name) => !NAMES.includes(name));
+  if (unknown) throw new EmuFleetError("invalid", `There is no capability ${PREFIX}${unknown}. Use ${NAMES.map((name) => PREFIX + name).join(", ")}.`);
+
+  const text = (name: string, want: string): string | null => {
+    const value = found[name] ?? null;
+    if (value !== null && (typeof value !== "string" || !value)) throw wrong(name, want);
+    return value;
+  };
+  const anApp = "the name of an app in EmuFleet or the path of an APK";
+  const app = text("app", anApp);
+  if (app === null) throw wrong("app", anApp);
+  const phone = text("phone", "the name of a phone in EmuFleet, or a model such as google-pixel-8");
+  const country = text("country", "two letters, such as DE");
+  const route = text("route", "the name of a proxy or VPN in EmuFleet");
+  if (phone === null && (country ?? route) !== null) throw onlyNew(country === null ? "route" : "country");
+
+  const values: Values = {};
+  for (const group of GROUPS.filter((name) => names.includes(name))) {
+    const value = found[group];
+    if (typeof value !== "object" || value === null || Array.isArray(value)) throw wrong(group, `an object, such as ${EXAMPLES[group]}`);
+    values[group] = value;
   }
-  if (unknown) throw new EmuFleetError("invalid", `There is no capability ${PREFIX}${unknown}. Use ${known.map((n) => PREFIX + n).join(", ")}.`);
-  return names.includes("app") ? appRequest(found) : deviceRequest(found);
-}
-
-function appRequest(found: Capabilities): AppRequest {
-  const { app, keepRunning = false } = found;
-  if (typeof app !== "string" || !app) throw wrong("app", "the name of an app in EmuFleet or the path of an APK");
+  const { keepRunning = false } = found;
   if (typeof keepRunning !== "boolean") throw wrong("keepRunning", "true or false");
-  return { app, keepRunning };
+  return { app, phone, country, route, values, keepRunning };
 }
 
-function deviceRequest(found: Capabilities): DeviceRequest {
-  const { device, headless, checkpoint, bootTimeout, keepRunning } = { ...DEVICE_DEFAULTS, ...found } as Record<string, unknown>;
-  if (typeof device !== "string" || !device) throw wrong("device", "the name or the id of a device in EmuFleet");
-  if (typeof headless !== "boolean") throw wrong("headless", "true or false");
-  if (checkpoint !== null && typeof checkpoint !== "string") throw wrong("checkpoint", "the name of a checkpoint");
-  if (typeof bootTimeout !== "number" || bootTimeout <= 0) throw wrong("bootTimeout", "a number of seconds");
-  if (typeof keepRunning !== "boolean") throw wrong("keepRunning", "true or false");
-  return { device, headless, checkpoint, bootTimeout, keepRunning };
-}
+const EXAMPLES: Record<string, string> = {
+  place: '{"latitude": 48.14, "longitude": 11.58}',
+  battery: '{"percent": 15}',
+  network: '{"kind": "none"}',
+};
 
-function drop(caps: W3CCapabilities, names: string[]): Capabilities {
-  const always = (caps.alwaysMatch ??= {});
-  for (const set of [always, ...(caps.firstMatch ?? [])]) {
-    for (const name of names) delete set[`appium:${name}`];
-  }
-  return always;
-}
-
-/** Points the driver at the device. EmuFleet's adb server is not the one that Appium uses by default. */
-export function useDevice(caps: W3CCapabilities, device: Device): void {
-  const always = drop(caps, ["udid", "adbPort", "avd"]);
-  always["appium:udid"] = serial(device);
-  always["appium:adbPort"] = ADB_SERVER_PORT;
+/** Another country or route changes more of a phone than a session can bring back. */
+export function onlyNew(name: "country" | "route"): EmuFleetError {
+  return new EmuFleetError("invalid", `${PREFIX}${name} is for a new phone. Give ${PREFIX}phone a model, such as google-pixel-8.`);
 }
 
 /** Points the driver at the app. It is a device of its own for adb. */
 export function useApp(caps: W3CCapabilities, address: string): void {
-  drop(caps, ["udid", "avd"])["appium:udid"] = address;
+  const always = (caps.alwaysMatch ??= {});
+  for (const set of [always, ...(caps.firstMatch ?? [])]) {
+    for (const name of ["appium:udid", "appium:avd"]) delete set[name];
+  }
+  always["appium:udid"] = address;
 }
 
 /** The port of the adb server that the session names. */
