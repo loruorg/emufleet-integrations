@@ -22,6 +22,12 @@ export function countryName(code: string): string {
   return COUNTRIES.of(code) ?? code;
 }
 
+/** The model and the country. A phone without a name of its own has the name of its model. */
+export function describe(fleet: Fleet, phone: Phone): string {
+  const model = fleet.modelName(phone);
+  return [model === phone.name ? "" : model, countryName(phone.country)].filter(Boolean).join(", ");
+}
+
 /** The list in the side bar. A click on an app opens it, or brings its window to the front. */
 export class PhoneList implements vscode.TreeDataProvider<Line> {
   readonly #fleet: Fleet;
@@ -46,8 +52,7 @@ export class PhoneList implements vscode.TreeDataProvider<Line> {
     const item = new vscode.TreeItem(phone.name, vscode.TreeItemCollapsibleState[isEmpty ? "None" : "Expanded"]);
     // VS Code keeps a line with the same id folded, so a phone with its first app is a new line.
     item.id = isEmpty ? `${phone.id} empty` : phone.id;
-    const model = this.#fleet.modelName(phone);
-    item.description = [model === phone.name ? "" : model, countryName(phone.country)].filter(Boolean).join(", ");
+    item.description = describe(this.#fleet, phone);
     item.iconPath = new vscode.ThemeIcon("device-mobile");
     item.contextValue = "phone";
     return item;

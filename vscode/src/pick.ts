@@ -1,7 +1,7 @@
 import type { Phone } from "@emufleet/client";
 import * as vscode from "vscode";
 import type { Fleet } from "./fleet.ts";
-import type { Line, PhoneApp } from "./phone-list.ts";
+import { describe, type Line, type PhoneApp } from "./phone-list.ts";
 
 function given(argument: unknown): Partial<Line> {
   return typeof argument === "object" && argument !== null ? argument : {};
@@ -15,7 +15,7 @@ export async function pickPhone(fleet: Fleet, argument: unknown): Promise<Phone 
   const phones = await (await fleet.connect()).phones();
   const named = phones.find(({ id }) => id === given(argument).phone?.id);
   if (named || phones.length === 1) return named ?? phones[0];
-  const items = phones.map((phone) => ({ label: phone.name, description: fleet.modelName(phone), phone }));
+  const items = phones.map((phone) => ({ label: phone.name, description: describe(fleet, phone), phone }));
   return (await vscode.window.showQuickPick(items, { placeHolder: "Choose a phone" }))?.phone;
 }
 

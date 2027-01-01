@@ -72,8 +72,8 @@
       }
     ],
     "commands": [
-      { "command": "emufleet.openFile", "title": "Open an APK on a Phone", "category": "EmuFleet", "icon": "$(add)" },
-      { "command": "emufleet.newPhone", "title": "New Phone", "category": "EmuFleet", "icon": "$(device-mobile)" },
+      { "command": "emufleet.openFile", "title": "Open an APK on a Phone", "category": "EmuFleet", "icon": "$(folder-opened)" },
+      { "command": "emufleet.newPhone", "title": "New Phone", "category": "EmuFleet", "icon": "$(add)" },
       { "command": "emufleet.changePhone", "title": "Change Place, Battery or Network", "category": "EmuFleet", "icon": "$(settings)" },
       { "command": "emufleet.open", "title": "Open an App", "category": "EmuFleet", "icon": "$(play)" },
       { "command": "emufleet.close", "title": "Close an App", "category": "EmuFleet", "icon": "$(debug-stop)" },

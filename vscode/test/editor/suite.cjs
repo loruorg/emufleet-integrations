@@ -62,7 +62,7 @@ const phones = async () => (await tool("list_phones")).phones;
 
 exports.run = async () => {
   const before = await phones();
-  const pixel = await tool("create_phone", { model_id: "google-pixel-8", name: "Checkout test", country: "DE" });
+  const pixel = await tool("create_phone", { model_id: "google-pixel-8", name: "Checkout", country: "DE" });
   const now = async () => (await phones()).find(({ id }) => id === pixel.id);
   const values = async () => (await tool("get_phone", { phone_id: pixel.id, groups: ["battery", "place", "network"] })).device;
   try {

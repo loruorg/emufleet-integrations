@@ -11,31 +11,29 @@ import { fileURLToPath } from "node:url";
 import { runTests } from "@vscode/test-electron";
 
 /** Something to see in the pictures. */
-const MAIN = `package com.mablanco.pricegrab.ui
+const MAIN = `package com.mablanco.pricegrab;
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
 
-@Composable
-fun Offer(name: String, onChange: (Double?) -> Unit) {
-    var price by rememberSaveable { mutableStateOf("") }
-    Column {
-        Text(name)
-        OutlinedTextField(
-            value = price,
-            onValueChange = {
-                price = it
-                onChange(it.toDoubleOrNull())
-            },
-            label = { Text("Price") },
-        )
+/** One offer of a shop, such as 500 g for 2.50. */
+public record Offer(String name, double price, double quantity) {
+
+  public Offer {
+    if (quantity <= 0) {
+      throw new IllegalArgumentException("The quantity must be more than 0");
     }
+  }
+
+  public double pricePerUnit() {
+    return price / quantity;
+  }
+
+  /** The offer with the lowest price for the same quantity. */
+  public static Optional<Offer> cheapest(List<Offer> offers) {
+    return offers.stream().min(Comparator.comparingDouble(Offer::pricePerUnit));
+  }
 }
 `;
 
@@ -45,10 +43,10 @@ const folder = await mkdtemp(join(tmpdir(), "emufleet-vscode-"));
 execFileSync("unzip", ["-q", `${root}build/${vsix}`, "-d", folder]);
 const work = join(folder, "pricegrab");
 const output = join(work, "app/build/outputs/apk/debug");
-const source = join(work, "app/src/main/java/com/mablanco/pricegrab/ui");
+const source = join(work, "app/src/main/java/com/mablanco/pricegrab");
 await mkdir(output, { recursive: true });
 await mkdir(source, { recursive: true });
-await writeFile(join(source, "Offer.kt"), MAIN);
+await writeFile(join(source, "Offer.java"), MAIN);
 await copyFile(process.env.EMUFLEET_TEST_APP, join(output, "app-debug.apk"));
 await mkdir(join(folder, "user/User"), { recursive: true });
 await writeFile(
@@ -70,7 +68,7 @@ try {
     version: process.env.VSCODE_VERSION ?? "stable",
     extensionDevelopmentPath: `${folder}/extension`,
     extensionTestsPath: `${root}test/editor/suite.cjs`,
-    extensionTestsEnv: { WORK: work, SOURCE: join(source, "Offer.kt"), APK: join(output, "app-debug.apk"), SHOTS: process.env.SHOTS },
+    extensionTestsEnv: { WORK: work, SOURCE: join(source, "Offer.java"), APK: join(output, "app-debug.apk"), SHOTS: process.env.SHOTS },
     launchArgs: [work, `--user-data-dir=${folder}/user`, "--disable-gpu", "--no-sandbox", "--password-store=basic"],
   });
 } finally {

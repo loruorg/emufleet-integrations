@@ -2,7 +2,7 @@
 
 Open an APK from your workspace in a window of its own, on a phone that you choose, without an emulator and without Android Studio.
 
-![The list of phones, Kotlin code, the log of an app and its window on a Google Pixel 8](https://raw.githubusercontent.com/loruorg/emufleet-integrations/main/vscode/store/screen.png)
+![The list of phones in VS Code, Java code, the log of an app and the window of the app](https://raw.githubusercontent.com/loruorg/emufleet-integrations/main/vscode/store/screen.png)
 
 The apps run in [EmuFleet](https://emufleet.com), a free, open-source app for macOS, Windows and Linux. A phone there is a model such
 as Google Pixel 8, Galaxy S24 or Xiaomi 14, with its own apps, place, battery, network, SIM and language.

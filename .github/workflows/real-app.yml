@@ -74,6 +74,9 @@ jobs:
       - if: matrix.target == 'vscode'
         name: VS Code with the packaged extension
         run: |
+          # Phones with names for people, for the pictures.
+          emufleet call update_phone '{"phone_id":"CI phone","name":"Low battery","device":{"battery":{"percent":4}}}'
+          emufleet call create_phone '{"model_id":"samsung-galaxy-s24","name":"Trip to Paris","country":"FR"}'
           npm run package -w emufleet
           SHOTS="$OUT" EMUFLEET_TEST_APP="$APP" npm run test:editor -w emufleet
 
