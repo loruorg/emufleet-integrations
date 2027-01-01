@@ -15,6 +15,8 @@ Each folder is one package for another program's marketplace. All of them use th
 - `mcp/src/standby.json` is what the bridge answers while the app is off. The stand-ins of the tests refuse every tool and
   argument that is not in it. After a release of the app that changes the tools, run `npm run tools -w emufleet-mcp` with the app
   open.
+- The Appium plugin keeps nothing of a session in `this`. Appium 3 has one plugin object for sessions that start at the same
+  time.
 - The Appium plugin needs `@appium/base-plugin` as a dependency. `appium/plugin.js` resolves only for a plugin that has a
   `node_modules` folder of its own, and inside this repository it always resolves. Test the packed file outside of it.
 - No telemetry, and no network destination except the app.

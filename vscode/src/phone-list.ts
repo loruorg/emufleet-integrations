@@ -42,9 +42,10 @@ export class PhoneList implements vscode.TreeDataProvider<Line> {
   }
 
   #phoneItem(phone: Phone): vscode.TreeItem {
-    const { Expanded, None } = vscode.TreeItemCollapsibleState;
-    const item = new vscode.TreeItem(phone.name, phone.apps.length > 0 ? Expanded : None);
-    item.id = phone.id;
+    const isEmpty = phone.apps.length === 0;
+    const item = new vscode.TreeItem(phone.name, vscode.TreeItemCollapsibleState[isEmpty ? "None" : "Expanded"]);
+    // VS Code keeps a line with the same id folded, so a phone with its first app is a new line.
+    item.id = isEmpty ? `${phone.id} empty` : phone.id;
     const model = this.#fleet.modelName(phone);
     item.description = [model === phone.name ? "" : model, countryName(phone.country)].filter(Boolean).join(", ");
     item.iconPath = new vscode.ThemeIcon("device-mobile");
