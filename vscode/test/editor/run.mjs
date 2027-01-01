@@ -1,7 +1,7 @@
 /**
  * Runs suite.cjs in a real VS Code with the packaged extension, on Linux with xdotool. EmuFleet must run on this computer
  * with its API on. `EMUFLEET_TEST_APP` is the APK of PriceGrab from F-Droid. `SHOTS` is a folder for pictures of the
- * screen (with scrot).
+ * screen (1440 x 900, with scrot and a window manager).
  */
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";

@@ -11,6 +11,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
@@ -23,6 +24,8 @@ from typing import Any, Literal
 _DEFAULT_PORT = 47321
 _CALL_TIMEOUT = 300
 _ADB_TIMEOUT = 20
+_ADB_TRIES = 3
+_ADB_PAUSE = 0.5
 _APP_FILES = (".apk", ".apks", ".xapk", ".apkm")
 _APP_OFF = "EmuFleet is not running, or its local API is off. Open EmuFleet and turn on the local API in Connect."
 _NOT_SET_UP = (
@@ -334,7 +337,13 @@ class App:
         if record["needsRestart"]:
             self.close()
         address = str(self.call("open_computer_app")["adbAddress"])
-        answer = subprocess.run([adb, "connect", address], capture_output=True, text=True, timeout=_ADB_TIMEOUT)
+        # The first call starts the server of adb. When two test processes do that at the same time, one of them fails,
+        # and its next try finds the server of the other.
+        for _ in range(_ADB_TRIES):
+            answer = subprocess.run([adb, "connect", address], capture_output=True, text=True, timeout=_ADB_TIMEOUT)
+            if answer.returncode == 0:
+                break
+            time.sleep(_ADB_PAUSE)
         if "connected to" not in answer.stdout:
             raise EmuFleetError("adb", f"adb could not connect to {address}: {(answer.stdout + answer.stderr).strip()}")
         return address

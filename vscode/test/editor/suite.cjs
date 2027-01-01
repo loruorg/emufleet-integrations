@@ -25,14 +25,23 @@ async function shot(file) {
   execFileSync("scrot", ["--overwrite", join(SHOTS, `${file}.png`)]);
 }
 
+const xdotool = (...args) => execFileSync("xdotool", args);
+
+/** VS Code on the left, the app on the right, and nothing of EmuFleet itself, for the pictures. */
+function arrange(app) {
+  xdotool("search", "--onlyvisible", "--name", "^EmuFleet$", "windowminimize");
+  xdotool("search", "--onlyvisible", "--name", "Visual Studio Code", "windowmove", "0", "0", "windowsize", "1010", "900");
+  xdotool("search", "--onlyvisible", "--name", `^${app.name}$`, "windowmove", "1019", "40");
+}
+
 /** Answers the questions of a command, as a person does with the keyboard. */
 async function answer(...keys) {
   // An app that opens takes the keyboard.
-  execFileSync("xdotool", ["search", "--name", "Visual Studio Code", "windowactivate", "--sync"]);
+  xdotool("search", "--onlyvisible", "--name", "Visual Studio Code", "windowactivate", "--sync");
   for (const key of keys) {
     await sleep(700);
-    if (key.startsWith("key:")) execFileSync("xdotool", ["key", key.slice(4)]);
-    else execFileSync("xdotool", ["type", "--delay", "20", key]);
+    if (key.startsWith("key:")) xdotool("key", key.slice(4));
+    else xdotool("type", "--delay", "20", key);
   }
 }
 
@@ -68,6 +77,7 @@ exports.run = async () => {
     await opening;
     const app = (await now()).apps[0];
     assert.equal(app.state, "running");
+    if (SHOTS) arrange(app);
 
     await run("showLog", { app });
     const log = () => vscode.workspace.textDocuments.find(({ uri }) => uri.scheme === "output" && uri.path.includes(app.name));

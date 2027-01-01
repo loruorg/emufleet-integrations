@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "pytest-emufleet"
 version = "2.0.0"
-description = "pytest plugin that starts an Android emulator for your tests, resets it to a checkpoint, and keeps a screenshot and the log of each failed test. Uses the free EmuFleet app."
+description = "pytest plugin that opens your Android app on a phone for each test, without an emulator, sets place, battery and network, and keeps a screenshot and the log of each failed test. Uses the free EmuFleet app."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "EmuFleet", email = "contact@emufleet.com" }]
-keywords = ["pytest", "android", "emulator", "android-emulator", "avd", "adb", "appium", "mobile-testing", "test-automation"]
+keywords = ["pytest", "android", "apk", "android-testing", "adb", "appium", "device-profile", "geolocation", "mobile-testing", "test-automation"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Framework :: Pytest",
@@ -21,7 +21,6 @@ classifiers = [
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Topic :: Software Development :: Testing",
-  "Topic :: System :: Emulators",
   "Typing :: Typed",
 ]
 dependencies = ["pytest>=8"]
@@ -39,7 +38,7 @@ emufleet = "pytest_emufleet.plugin"
 packages = ["src/pytest_emufleet"]
 
 [tool.pytest.ini_options]
-# `live` needs the EmuFleet app and a device.
+# `live` needs EmuFleet and an APK.
 testpaths = ["tests"]
 
 [tool.ruff]

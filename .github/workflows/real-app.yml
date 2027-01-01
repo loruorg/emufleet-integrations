@@ -33,6 +33,15 @@ jobs:
           mkdir -p "$OUT"
           curl -fsSL --retry 2 -o "$APP" https://f-droid.org/repo/com.mablanco.pricegrab_18.apk
           echo "c4943fd8ab803d90f5a34a0665769cae70ca2695e87a34cc6ef7974813c28c75  $APP" | sha256sum -c
+      - if: matrix.target == 'vscode'
+        name: Start a screen with a window manager
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq openbox scrot xdotool xvfb > /dev/null
+          echo "DISPLAY=:98" >> "$GITHUB_ENV"
+          export DISPLAY=:98
+          nohup Xvfb :98 -screen 0 1440x900x24 -nolisten tcp > /dev/null 2>&1 &
+          until [ -S /tmp/.X11-unix/X98 ]; do sleep 0.5; done
+          nohup openbox > /dev/null 2>&1 &
       # The packages make their phones and open the app themselves.
       - uses: loruorg/setup-emufleet@v2
         with:
@@ -65,8 +74,6 @@ jobs:
       - if: matrix.target == 'vscode'
         name: VS Code with the packaged extension
         run: |
-          sudo apt-get install -yqq openbox scrot xdotool > /dev/null
-          openbox &
           npm run package -w emufleet
           SHOTS="$OUT" EMUFLEET_TEST_APP="$APP" npm run test:editor -w emufleet
 
